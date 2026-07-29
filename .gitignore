@@ -12,3 +12,12 @@ software/machine_configs/*.yaml
 
 # Xeryon stage settings (machine-specific)
 software/control/Xeryon_settings.txt
+
+# SDD spec state — machine-local, never committed
+**/.spec-state.json
+
+# SDD per-feature scratch — data in, artifacts out; contents never committed
+.specs/features/*/input-data/*
+.specs/features/*/spec-memory/*
+!.specs/features/*/input-data/README.md
+!.specs/features/*/spec-memory/README.md
