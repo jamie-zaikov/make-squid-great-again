@@ -12,9 +12,26 @@ name: sdd-review-gate
 
 on:
   pull_request:
+    # `types:` MUST be declared. The default activity set is
+    # opened/synchronize/reopened — `labeled` and `unlabeled` are NOT in it.
+    # Without them this gate reads labels exactly once per pushed commit and
+    # never re-evaluates, which breaks it in both directions:
+    #   - False green: a run passes, a reviewer later finds a blocking issue and
+    #     `blocked:security-review` is applied — no new run fires, the green
+    #     check for that SHA stands, and branch protection reports the required
+    #     check satisfied while the blocking label is live.
+    #   - Stuck red: in the intended SDD flow `ready-to-merge` is applied AFTER
+    #     the final commit, so the last `synchronize` evaluated labels before the
+    #     label existed. Re-running does not help — GitHub replays the ORIGINAL
+    #     event payload, so the stale label set is read again.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     branches: [ master ]          # PR events targeting the protected branch
-  push:
-    branches-ignore: [ master ]   # pushes to feature branches, for fast feedback
+  # Deliberately NO `push` trigger, diverging from the sibling sdd-* gates.
+  # This job is named `sdd-review-gate` (below) so branch protection can pin it
+  # by that name. A push-event run would skip via the job-level `if` but STILL
+  # emit a check run carrying that required name — giving every SHA a second,
+  # always-"passing" run of the required check, re-runnable on demand.
+  # Rule: never put a job-level `if` on a job whose name is a required check.
 
 # Least privilege (NFR-1): labels are read from the event payload file on disk
 # ($GITHUB_EVENT_PATH), so no API access or elevated scope is required.

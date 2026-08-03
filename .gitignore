@@ -21,3 +21,11 @@ software/control/Xeryon_settings.txt
 .specs/features/*/spec-memory/*
 !.specs/features/*/input-data/README.md
 !.specs/features/*/spec-memory/README.md
+
+# Local secret material. The SDD secret policy tells operators to put values in
+# a gitignored dotenv file and load them via python-dotenv rather than pasting
+# them anywhere readable; that instruction assumed this rule already existed
+# here, and it did not. Templates (.example) stay tracked.
+.env
+.env.*
+!.env.example
