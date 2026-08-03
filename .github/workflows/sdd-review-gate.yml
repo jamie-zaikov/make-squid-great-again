@@ -24,7 +24,13 @@ on:
     #     the final commit, so the last `synchronize` evaluated labels before the
     #     label existed. Re-running does not help — GitHub replays the ORIGINAL
     #     event payload, so the stale label set is read again.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # `edited` is included because it fires on a BASE-BRANCH RETARGET. Without
+    # it, a PR retargeted onto `master` from some other base matches the
+    # `branches:` filter but triggers no listed activity type, so NO
+    # `sdd-review-gate` check run is ever created for that head SHA. A required
+    # check that never reports stays pending forever — fail-closed (it blocks
+    # rather than lets through), but a stuck state with no obvious cause.
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
     branches: [ master ]          # PR events targeting the protected branch
   # Deliberately NO `push` trigger, diverging from the sibling sdd-* gates.
   # This job is named `sdd-review-gate` (below) so branch protection can pin it
