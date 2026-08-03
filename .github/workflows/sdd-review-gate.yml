@@ -45,9 +45,13 @@ jobs:
     # required check by its documented `sdd-` name.
     name: sdd-review-gate
     runs-on: ubuntu-latest
-    # No-op on push-to-feature-branch events: there is no PR label context yet.
-    # The gate only enforces on pull_request events targeting `master`.
-    if: ${{ github.event_name == 'pull_request' }}
+    # Deliberately NO job-level `if:`. The only trigger is `pull_request`, so a
+    # guard on `github.event_name` would now be permanently true and dead — and
+    # worse, it would contradict the rule stated above: a job-level `if` on a job
+    # whose name is a required check emits a SKIPPED check run bearing that name,
+    # which branch protection accepts. Keeping the dead guard would silently
+    # re-arm that always-passing twin the moment anyone re-added a `push`
+    # trigger. The job must always run and always emit a real verdict.
     steps:
       - name: Enforce review labels
         # Labels are read directly from the event payload file — no ${{ ... }}

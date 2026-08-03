@@ -29,3 +29,4 @@ software/control/Xeryon_settings.txt
 .env
 .env.*
 !.env.example
+.envrc
