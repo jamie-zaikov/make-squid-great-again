@@ -98,6 +98,17 @@ identity (logger name or equivalent source key), the level, the native thread id
 identifiers of FR-3 (D1; recon: map-05 §1.1 — the existing format supplies ms timestamps and
 `thread_id` at `squid/logging.py:12-14`, `:49-52`, and **no** other context field).
 
+Where the record is a fluidics MCU telemetry record (FR-9.1, FR-9.2), its envelope shall additionally
+carry the MCU elapsed-time field `mcu_elapsed_s` — derived from byte 27 of the status frame, read as
+`MCU_CMD_time_elapsed` at `fv2/software/fluidics/control/controller.py:272`, and holding seconds since
+the start of the last internal program — as a mandatory field of that envelope and never as payload
+(Q-1). It is mandatory on telemetry records only; on any record that carries no MCU status frame it
+shall be emitted with an explicit null. The system shall record it as read,
+without normalising, accumulating, or monotonising it, so that its **reset to zero stays visible as a
+program-boundary marker** (Q-1); it is not a monotonic clock, and how often it is sampled is bounded by
+L-4. This amends `scope.md` O2, which classified frame fields as continuous or discrete only, with a
+third category — envelope.
+
 #### FR-2.4: Serialisation failure is contained
 If a payload cannot be serialised, the system shall write a well-formed record in its place naming the
 source and the failure, and shall not raise into the emitting thread (O4).
@@ -267,7 +278,7 @@ those diagnostics target `sys.stdout`, which carries no handler, and nothing red
 **AMENDED 2026-08-04.** The original wording required recording the continuous fields "at the full frame
 rate of one 30-byte frame per 60 ms (~16.7 Hz)". **That is unachievable without violating FR-9.4**, which
 forbids added device interaction. It is amended to state what is actually attainable; the two resulting
-coverage gaps are recorded in **L-5**.
+coverage gaps are recorded in **L-4**.
 
 Whenever the host reads an MCU status frame, the system shall record the continuous fields carried by that
 frame — the four pressures, the two flow rates, the integrated volume, and pump power (Q-1) — bounded above
@@ -505,7 +516,9 @@ cross-cutting "simulation-testable"). Tests shall close what they construct, per
 Volume is accepted; unbounded growth is not (scope: cross-cutting).
 
 #### NFR-6.1: The model
-Full-rate continuous telemetry (FR-9.1) produces one record per 60 ms frame:
+Telemetry volume is bounded above by the MCU emission rate. FR-9.1 as amended does not guarantee this
+rate is reached — actual volume is lower by the two gaps in L-4 — so the figures below are a **ceiling**,
+which is the correct basis for sizing storage:
 
 ```
 1 frame / 0.060 s          =  16.667 frames/s
@@ -527,19 +540,29 @@ stated as a function of `S`, with an assumed value (**A5**) built from the field
 | `experiment_ID` | 31 |
 | `run_id` (UUID) | 44 |
 | `cmd_uid` | 15 |
-| 7 continuous numeric fields with keys (4 pressures, 2 flow rates, integrated volume) | 126 |
+| 8 continuous numeric fields with keys (4 pressures, 2 flow rates, integrated volume, pump power) | 144 |
 | delimiters and newline | 12 |
 | **S (assumed)** | **≈ 300** |
 
-At `S = 300 B`: **18 MB per fluidics-hour** (60,000 × 300 = 18,000,000 B), i.e. ~216 MB for a 12-hour
-overnight run. Discrete-transition records (FR-9.2) are additive and bounded by the fluidic operation
-rate, for which the evidence base supplies no figure; the budget below carries the allowance.
+At `S = 300 B`: **at most 18 MB per fluidics-hour** (60,000 × 300 = 18,000,000 B), i.e. ~216 MB for a
+12-hour overnight run. Discrete-transition records (FR-9.2) are additive and bounded by the fluidic
+operation rate, for which the evidence base supplies no figure; the budget below carries the allowance.
+
+With pump power counted (Q-1), the component rows sum to ≈ 335 B, so the ratified `S ≈ 300 B` (**A5**) is
+a slight under-estimate: at ≈ 335 B the modelled hourly figure is **~20.1 MB** rather than 18 MB. `S` is
+left at 300 rather than re-derived — it is already an assumption (**A5**), and a second unsupported number
+would be worse than a known-low one — but being low makes the modelled figure **optimistic**, not
+conservative, because it overstates the headroom below the NFR-6.2 ceiling. Separately, the host reads
+strictly fewer than 60,000 frames per fluidics-hour (**L-4**), which lowers the real-world footprint by an
+amount the evidence base does not quantify; that reduction is unquantified and does not cancel the
+shortfall. Both figures are provisional pending hardware calibration (**A4**, **A5**).
 
 #### NFR-6.2: The bound
 The design shall publish the per-hour figure, and a simulated one-hour-equivalent fluidics run (60,000
-frames) shall write no more than **30 MB** to `run_logs/` across all sources (**A4** — the modelled 18 MB
-plus a ~65% allowance for discrete transitions and non-telemetry sources). A test shall assert this
-ceiling.
+frames) shall write no more than **30 MB** to `run_logs/` across all sources (**A4** — the test drives all
+60,000 frames, so at the ≈ 335 B component sum it writes ~20.1 MB, leaving a **~49%** allowance for
+discrete transitions and non-telemetry sources; the host-reads-fewer reduction of **L-4** does not apply
+under these test conditions). A test shall assert this ceiling.
 
 #### NFR-6.3: Non-fluidics runs
 For a run with `RUN_FLUIDICS` disabled, `run_logs/` shall not exceed the size of that run's
@@ -646,10 +669,13 @@ retained. Accepted under O2 because transitions are what reconstruction needs.
 channel comes into existence and FR-8/FR-9 capture nothing (recon: map-06 §1.1). Expected, not a defect of
 the sink.
 
-### L-5: Telemetry coverage has two gaps, and neither is closable without violating FR-9.4
-**Added 2026-08-04 alongside the FR-9.1 amendment.** Telemetry capture is a wrapper around the host's
-existing reads, so it can only ever see what the host itself observes. Two distinct gaps follow, and a
-reader must account for **both** before drawing conclusions from a telemetry series.
+### L-4: Telemetry coverage has two gaps, and neither is closable without violating FR-9.4
+**Added 2026-08-04 alongside the FR-9.1 amendment.** This is the next number in *this document's* own
+limitation sequence (L-1 … L-4) and it covers **telemetry frame coverage**; `design.md` numbers its
+limitations independently, and the L-4 there is a different item, about provisional budgets. Telemetry
+capture is a wrapper around the host's existing reads, so it can only ever see what the host itself
+observes. Two distinct gaps follow, and a reader must account for **both** before drawing conclusions
+from a telemetry series.
 
 **Gap 1 — nothing is captured between commands.** `get_mcu_status()`
 (`fv2/software/fluidics/control/controller.py:206-213`) is reached from exactly one production site: the
@@ -665,7 +691,11 @@ therefore the host's poll rate, **not** the MCU's 16.7 Hz emission rate.
 
 **Consequence for readers.** A telemetry series from `run_logs/` is a record of *what the host observed*,
 not of what the instrument emitted. Absence of a frame is not evidence of absence of an event. Do not
-compute rates, integrals, or durations from inter-record intervals without accounting for both gaps.
+compute rates, integrals, or durations from inter-record intervals without accounting for both gaps. In
+particular, a reader who assumes continuous 16.7 Hz coverage *inside* a command window (Gap 2) will draw
+wrong conclusions just as surely as one who assumes coverage between commands (Gap 1). It follows that
+NFR-6.1's 60,000-records-per-fluidics-hour figure is an **upper bound** on telemetry volume rather than an
+expected value; the NFR-6.2 ceiling is unaffected, because it bounds from above.
 
 **Why not closed.** Closing either gap requires an independent poller, which FR-9.4 forbids: it would add
 device interaction purely to satisfy a capture target, inverting the cross-cutting rule that observation
@@ -722,19 +752,26 @@ following may be implemented here; adding one is a scope violation.
   2026-08-04 at the requirements gate.** O2 classified pressures/flow rates/integrated volume as
   continuous and valve positions/bubble sensors/solenoid word as discrete, leaving pump power and elapsed
   time unclassified. Decided:
-  - **Pump power → continuous, full rate (FR-9.1).** It is an analog actuator level and the physical
-    driver of the integrated volume O2 already treats as continuous; recording the effect at full rate
-    while sampling its cause on transition would be incoherent. It is decoded from the same frame, so it
-    costs nothing extra.
-  - **Elapsed time → a mandatory envelope field**, widening O2's scheme by a third category. Note the
-    grounds, because an earlier justification was withdrawn as factually wrong: byte 27 is documented at
-    `fv2/software/fluidics/control/controller.py:233` as *"elapsed time since the start of the last
-    internal program (in seconds)"* and read at `:272` as a **single byte** — 1 s resolution, 0-255,
-    reset per internal program. It therefore changes about once per 17 frames, wraps after 256 s, and is
-    **not monotonic**. It belongs in the envelope because continuous records already carry it for free,
-    because treating it as discrete would emit ~1 transition record per second for a value already
-    present in records being written anyway, and because its **reset marks a program boundary** — a
+  - **Pump power → continuous (FR-9.1).** It is an analog actuator level whose transients explain pressure
+    and flow anomalies, and it is the physical driver of the integrated volume O2 already treats as
+    continuous; recording the effect at the FR-9.1 capture rate while sampling its cause on transition
+    would be incoherent. It is decoded from the same frame, so it costs nothing extra. It is captured at
+    the same rate as the other continuous fields and under the same L-4 coverage bound — FR-9.1 as amended
+    does not promise a guaranteed 16.7 Hz, and this decision does not reintroduce one.
+  - **Elapsed time → a mandatory envelope field** on every telemetry record, widening O2's scheme by a
+    third category. This amends `scope.md` O2, which classifies frame fields as continuous or discrete
+    only; `scope.md` is locked and is not edited by this feature, so the amendment is recorded here. Note
+    the grounds, because an earlier justification — that the field "changes on every frame" — was
+    **factually wrong and is withdrawn**, recorded as corrected rather than quietly replaced: byte 27 is
+    documented at `fv2/software/fluidics/control/controller.py:233` as *"elapsed time since the start of
+    the last internal program (in seconds)"* and read at `:272` as `MCU_CMD_time_elapsed = msg[27]`, a
+    **single byte** — 1 s resolution, range 0-255, reset at each internal program start. At the MCU's
+    ~16.7 Hz emission rate it therefore changes roughly once per 17 frames, and it is **not monotonic**
+    across programs. It belongs in the envelope because continuous records already carry it for free,
+    because treating it as discrete would emit ~1 transition record per second for a value already present
+    in records being written anyway, and because its **reset to zero marks a program boundary** — a
     correlation signal, not a fluid-path measurement. Readers must not treat it as a monotonic clock.
+    The requirement that carries this decision is FR-2.3.
 - **Q-2: Drop policy on a full queue.** FR-4.2 requires that records be dropped and counted, but does not
   say whether the oldest or the newest is discarded. Left to design unless the user has a preference;
   either satisfies NFR-2.
