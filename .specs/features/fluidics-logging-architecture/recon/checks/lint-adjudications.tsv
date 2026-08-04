@@ -1,0 +1,38 @@
+# Lint adjudication ledger -- the recorded resolutions V4 rules (c) and (k2) consult.
+#
+# Format, tab-separated:  rule <TAB> artifact <TAB> line <TAB> outcome <TAB> reason
+#
+# Rules (c) and (k2) are NON-ADVISORY. They are not resolved by a threshold and never by
+# deleting the offending word: each hit is resolved as exactly one recorded outcome, and an
+# unrecorded hit stands as a failure. Opened by Task 13 (see checks/selfcheck-task-13.md
+# section 5); it did not exist before, deliberately, because pre-populating it in Task 12
+# would have been the harness author adjudicating their own output.
+#
+# (k2) outcomes are design.md section 2.14's three, no others:
+#   false-positive        - the word is not in claim position
+#   fixed-population      - a real claim over a population the requirement, the design or an
+#                           already-qualified sibling site fixes; the site joins section
+#                           2.14's no-completeness-claim list, and section 2.14 states that a
+#                           resolution recorded here is as authoritative as a row there
+#   discovered-population - a real claim over a discovered population; section 2.14's
+#                           mandatory-site table gains a row and its totals increment
+# NONE of the eleven (k2) hits is `discovered-population`, so the mandatory-site table needs
+# no new row and the 36-site / 37-instance totals are untouched by this ledger.
+#
+# Line numbers are those of the artifact set as it stands after Task 13's repairs. An edit
+# above a listed line moves it and the hit re-opens, which is intended: an adjudication is
+# recorded against a line of text, not against a file.
+#
+(c)	map-05-system-logging.md	211	false-positive	`fix` here is the transitive verb "to settle a value": design.md section 2.14 and tasks.md fix the 36-site / 37-instance totals, and the sentence explains that a second token would inflate a total those documents fix. Nothing is proposed, recommended or asked to change, which is the offence NFR-5 quarantines.
+(c)	map-07-findings-register.md	39	false-positive	Inside map-07 section 1.1's vocabulary row defining `inverted-branch`: "whose test is true exactly when it should be false". The modal describes the SUBJECT CODE's own intended semantics -- it is what makes a branch inverted rather than merely unusual -- and is the definition of a finding class, not a remediation this feature proposes. Deleting it would leave the class undefined.
+(k2)	map-00-index.md	698	fixed-population	"a fenced token is skipped by every token-extracting check". The quantifier ranges over this feature's own check set, which section 1.4's token-scope rule and design.md section 6 fix; the sentence restates that rule to justify leaving row 8's token unfenced. No population of the subject system is claimed enumerated. Same authority as the section 1 / 3 / 4 allowlist entries: the conventions layer's quantifiers range over a fixed authored population.
+(k2)	map-00-index.md	719	false-positive	"why the `PINNED` tree is readable at all" -- the intensifier idiom "at all", not the quantifier `all`. The word is not in claim position and no population is quantified.
+(k2)	map-02-fluidics-device-layer.md	679	false-positive	"hardware that is not compiled in at all" -- the intensifier idiom again. The line also sits inside the NFR-5 non-normative quarantine block (owner=deferred-fluidics-remediation), which by construction carries no claim of this feature.
+(k2)	map-04-squid-integration.md	165	false-positive	"advances `time_point` without executing it for every whole `dt` already elapsed". The quantifier is part of the semantics of a `while` loop read at the cited anchor (software/control/core/multi_point_worker.py:527-529), describing what the loop does per iteration. It asserts no enumerated population, so there is nothing for a predicate to bound.
+(k2)	map-05-system-logging.md	194	fixed-population	"Two conventions apply to all three." The three are the partition tables of sections 3.1, 3.2 and 3.3, a population design.md section 4.4 fixes by naming; the sentence scopes two conventions over them rather than claiming an inventory is complete. Each of the three carries its own mandatory-site token for the population claim proper.
+(k2)	map-05-system-logging.md	195	fixed-population	"`In main log` answers one crisply worded question for every row". A per-row statement about a column's semantics over the rows of sections 3.1-3.3, whose completeness is claimed at those three mandatory sites and whose non-blankness V7 verifies row by row. The row set is not a population this sentence discovers.
+(k2)	map-05-system-logging.md	223	fixed-population	"which is mandatory on section 3.2 and is `No` on every row of it". The population is section 3.2's row set, bounded by that site's own PREDICATE-COMPLETE token, and the per-row value is verified mechanically by V7's conditional-mandate and vocabulary checks. Completeness is inherited from the qualified sibling site, exactly as section 2.14 records for map-02 section 4.4.
+(k2)	map-05-system-logging.md	387	fixed-population	"complete with respect to section 4's own rows, whose population the single token at section 4 bounds". The completeness word is explicitly relative and the bounding token is named in the same sentence; the population is section 4's rows, a mandatory site. This is section 2.14's map-02 section 4.4 shape verbatim: completeness inherited from another site's token rather than re-asserted.
+(k2)	map-05-system-logging.md	390	false-positive	"section 3's `Bypass` column, map-06 section 1.1's `Bypass` column, and the FR-13-to-FR-14 join all consume them". `all` is a distributive pronoun over three consumers named in the same sentence, not a quantifier over a discovered population.
+(k2)	map-05-system-logging.md	400	fixed-population	"`exempt:record-not-log` for every structured record artifact". The population is section 3.2's rows, bounded by that site's token, and the join is verified by V5(3) and V7; section 3.0's definition is what makes the exemption hold for each. Completeness inherited from a qualified sibling site.
+(k2)	map-05-system-logging.md	469	false-positive	"do not pass through the framework at all" -- the intensifier idiom. The claim of the sentence is that the record artifacts of section 3.2 bypass the framework, which section 3.0's determination and section 3.2's own rows carry; `all` quantifies nothing.
