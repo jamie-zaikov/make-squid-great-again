@@ -67,7 +67,9 @@ around it**. Those fifteen bypasses are this feature's target list.
   opened with `replace_existing=True`, so concurrent runners compute the same path and can clobber
   each other.
 - **D3**: Capturing more must not break the existing consumer. `tools/analyze_acquisition_logs.py`
-  scrapes `acquisition.log` with ~15 regexes tightly coupled to exact message wording — image count
+  scrapes `acquisition.log` with **14** regex applications (corrected 2026-08-04, C-1: this scope
+  originally said "~15"; the anchored count in map-05 §5.2 is 14, all in one function) tightly
+  coupled to exact message wording — image count
   is derived by counting `Stopping name=send_trigger` lines — and **no test pins those strings**. →
   Existing message text in `acquisition.log` is frozen for this feature. New capture goes to
   `run_logs/`. Characterisation tests pinning the strings the analyser depends on are in scope, so
@@ -103,9 +105,13 @@ around it**. Those fifteen bypasses are this feature's target list.
   visible.
 - The worker-log path defect fixed (D2).
 - Characterisation tests pinning the log strings `analyze_acquisition_logs.py` depends on (D3).
-- Declarative configuration for what is captured and at what level. There are currently **zero**
-  log-related keys across the 12 `.ini` files and `machine_configs/`; the only knobs are two
-  environment variables and `--verbose`, and `ENABLE_PER_ACQUISITION_LOG` is a hardcoded constant.
+- Declarative configuration for what is captured and at what level. **Corrected 2026-08-04 (C-2):**
+  this scope originally claimed **zero** log-related config keys. That is wrong. `[GENERAL]
+  enable_memory_profiling` is read at `control/_def.py:1479-1485`, gates every `[MEM]` log line, and
+  has a GUI checkbox at `control/widgets.py:1545-1547` — so exactly one existing key already changes
+  what the log contains. Treat it as the single existing precedent to follow rather than designing
+  greenfield. Otherwise the knobs are two environment variables and `--verbose`, and
+  `ENABLE_PER_ACQUISITION_LOG` remains a hardcoded constant.
 
 **Deferred (explicitly a follow-up feature):**
 
