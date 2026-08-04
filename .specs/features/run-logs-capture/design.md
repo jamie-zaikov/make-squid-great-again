@@ -147,7 +147,7 @@ consumer can always distinguish "not applicable" from "schema drift".
 | `tid` | int | yes | `threading.get_native_id()` on the emitting thread, or `record.thread_id` where the hub filter (`squid/logging.py:49-52`) already set it (FR-2.3). |
 | `pid` | int | yes | Emitting process id. Distinguishes the main process from `JobRunner` children. |
 | `kind` | string | yes | One of `log`, `event`, `telemetry`, `stdout`, `gap`, `terminal`, `summary`, `config`, `error`. |
-| `mcu_elapsed_s` | int \| null | yes | **The Q-1 envelope field** (§12). The MCU's own elapsed-time byte. Non-null on every `telemetry` record; `null` everywhere else. |
+| `mcu_elapsed_s` | int \| null | yes | **The Q-1 envelope field** (FR-2.3; §3.3, §12). The MCU's own elapsed-time byte, recorded as read. Provenance only: the vendored controller's `MCU_CMD_time_elapsed`, `msg[27]` at `fv2/software/fluidics/control/controller.py:272`. Non-null on every `telemetry` record; `null` everywhere else. |
 | `ids` | object | yes | Correlation block, below. All six keys always present. |
 | `msg` | string \| null | yes | Payload for `kind="log"`/`"stdout"`: `record.getMessage()`, verbatim after redaction (FR-2.2). `null` for structured kinds. |
 | `payload` | object \| null | yes | Payload for structured kinds. `null` for `log`/`stdout`. |
@@ -192,6 +192,71 @@ FR-2.2 promises.
 Serialisation uses `json.dumps(..., default=_safe_repr)`. If serialisation still raises, C-2 returns a
 `kind="error"` record naming the source and the failure; the writer writes that instead and the emitting
 thread never learns (FR-2.4).
+
+### 3.3 The telemetry envelope, assembled
+
+Two requirements each supply part of a telemetry record's envelope, and neither states the whole:
+**FR-9.3** requires the FR-3 correlation identifiers on every telemetry record, and **FR-2.3** requires
+the MCU elapsed-time field on those same records. They do not conflict; they are simply written in two
+places. This subsection is the single place the two are assembled, so nobody has to join them by hand.
+
+A `kind="telemetry"` record carries **exactly** the §3 envelope — no extra keys, none omitted — with
+these values fixed:
+
+| Field | Value on a telemetry record | Requirement |
+|---|---|---|
+| `v` | `1` | FR-2.1 |
+| `ts` | capture time, ISO-8601 UTC with milliseconds | FR-2.3 |
+| `mono_ns` | `time.monotonic_ns()` at accept time | FR-2.3 (ordering) |
+| `seq` | per-sink accept counter | NFR-2 |
+| `src` | `"fluidics.mcu"` | FR-2.3 |
+| `lvl` | `"DEBUG"` | FR-2.3 |
+| `tid` / `pid` | emitting thread / process | FR-2.3 |
+| `kind` | `"telemetry"` | FR-2.1 |
+| **`mcu_elapsed_s`** | **int, never `null` on this kind** — the MCU elapsed-time byte, recorded as read | **FR-2.3** (Q-1) |
+| `ids.experiment_ID` | acquisition identity | FR-9.3 → FR-3.1 |
+| `ids.run_id` | watchdog run id; `null` before the breadcrumb starts | FR-9.3 → FR-3.2 |
+| `ids.cmd_uid` | host per-command counter | FR-9.3 → FR-3.3 |
+| `ids.mcu_cmd_uid` | the MCU's echoed command UID | FR-9.3 → FR-3.3 |
+| `ids.time_point` | round index | FR-9.3 → FR-3.4 |
+| `ids.fluidic_port` | selected reagent port | FR-9.3 → FR-3.4 |
+| `msg` | `null` | FR-2.3 |
+| `payload` | `{"continuous": {...}}` or `{"discrete": {...}, "changed": [...]}` | FR-9.1, FR-9.2 |
+| `loc` / `exc` | `null` | FR-2.3 |
+
+**Why `lvl` may be `DEBUG` here.** On a telemetry record `lvl` is a **record field, not a logging level**:
+C-6's `emit_event` is a direct call into the sink — "never raises, never blocks, never does file I/O on
+the calling thread" (§2.3) — so telemetry never enters the `squid` logger hierarchy and reaches no other
+handler, and `DEBUG` therefore costs nothing. **That bypass is the condition that makes the choice safe**:
+routing telemetry through `squid.logging` "for consistency" would put every observed frame on the console
+under `--verbose` and into `acquisition.log`, which is precisely the flood DD-6 rejects. If the bypass
+ever changes, this level must be revisited with it.
+
+**Naming, stated once so it is not re-litigated.** The envelope key is **`mcu_elapsed_s`**; that is the
+name written to file and the name a consumer parses. `MCU_CMD_time_elapsed` is **provenance only** — the
+vendored controller's own source variable, read as `msg[27]` at
+`fv2/software/fluidics/control/controller.py:272` and documented at `:233` as seconds since the start of
+the last internal program. It never appears as a key in `run_logs/`. The classification table in §7.3
+pairs the two in exactly this direction: source variable on the left, envelope key on the right.
+
+Worked example — one continuous telemetry record (wrapped here for reading; in the file it is one line):
+
+```json
+{"v": 1, "ts": "2026-08-03T14:22:31.482Z", "mono_ns": 812344112233, "seq": 40921,
+ "src": "fluidics.mcu", "lvl": "DEBUG", "tid": 5417, "pid": 3312, "kind": "telemetry",
+ "mcu_elapsed_s": 37,
+ "ids": {"experiment_ID": "2026-08-03_run7", "run_id": "6f0c…", "cmd_uid": 811,
+         "mcu_cmd_uid": 811, "time_point": 3, "fluidic_port": 5},
+ "msg": null,
+ "payload": {"continuous": {"pressures": [12.1, 11.8, 0.0, 0.3], "flowrates": [4.2, 0.0],
+                            "vol_ul": 128.5, "measurement_pump_power": 0.42}},
+ "loc": null, "exc": null}
+```
+
+`mcu_elapsed_s` is recorded exactly as read — not normalised, accumulated, or monotonised — so its reset
+to zero stays visible as a program-boundary marker (FR-2.3, Q-1). It is not a monotonic clock. **How often
+it is sampled is not a property of this schema**: it is bounded by the two telemetry coverage gaps of
+§7.5.
 
 ---
 
@@ -466,23 +531,26 @@ call through to the original bound methods and return their results unchanged:
 Instance-attribute wrapping (DD-7) means only the object the bridge created is affected, and that the
 vendored `wait_for_completion` (`controller.py:192-198`), which calls `self.get_mcu_status()`, resolves to
 the wrapper through normal attribute lookup — so polling inside that loop is captured without wrapping it
-separately, which would double-record.
+separately, which would double-record. That loop is also the **only** production caller, which is what
+bounds coverage to what §7.5 describes.
 
-Classification per frame, applying the §12 amendment:
+Classification, per status frame the host actually reads, applying the §12 amendment (the coverage bounds
+are §7.5, not this table):
 
 | Group | Keys in `recorded_data` | Policy |
 |---|---|---|
-| Continuous | `pressures` (4), `flowrates` (2), `vol_ul`, **`measurement_pump_power`** | One `telemetry` record per frame, full rate (FR-9.1) |
+| Continuous | `pressures` (4), `flowrates` (2), `vol_ul`, **`measurement_pump_power`** | One `telemetry` record per status frame the host reads — bounded above by the MCU's one frame per 60 ms, and only for the duration of a command (FR-9.1 as amended; §7.5) |
 | Discrete | `selector_valves_pos` (5), `bubble_sensor_states`, `solenoid_valves` | One baseline record of all discrete fields at capture start, then a record only when a value differs from the last recorded value, listing the changed keys (FR-9.2, L-2) |
-| Envelope | `MCU_CMD_time_elapsed` | `mcu_elapsed_s` on every telemetry record (Q-1, §12) |
+| Envelope | `MCU_CMD_time_elapsed` — source variable only, `msg[27]` at `controller.py:272` | Emitted under the envelope key **`mcu_elapsed_s`** on every telemetry record (FR-2.3, Q-1; assembled in §3.3, rationale in §12) |
 | Identity | `MCU_received_command_UID`, `MCU_received_command`, `MCU_command_execution_status`, `MCU_interal_program` | `ids.mcu_cmd_uid` plus an `event` record for the execution status (FR-3.3, FR-9.5) |
 
-**FR-9.4 — no change to device interaction.** The wrapper adds no serial traffic, no sleep, and no lock
-around the device call, and it alters neither arguments nor return values. Deliberately **no lock** is
-taken across "call + read `recorded_data`": a lock would serialise concurrent callers of
-`get_mcu_status`, which is a timing change to the instrument. The cost is a rare interleaving if two
-threads poll concurrently — and that is exactly what `mcu_elapsed_s` plus `seq` let a reader detect.
-Fidelity loses to NFR-7, and the loss is detectable rather than silent.
+**FR-9.4 — no change to device interaction.** The wrapper adds no serial traffic, no sleep, no poller,
+thread, or timer, and no lock around the device call, and it alters neither arguments nor return values.
+Deliberately **no lock** is taken across "call + read `recorded_data`": a lock would serialise concurrent
+callers of `get_mcu_status`, which is a timing change to the instrument. The cost is a rare interleaving
+if two threads poll concurrently — and that is exactly what `mcu_elapsed_s` plus `seq` let a reader
+detect. Fidelity loses to NFR-7, and the loss is detectable rather than silent. What this costs in
+coverage, and why buying that coverage back is forbidden, is §7.5.
 
 **`FluidControllerSimulation` implements none of this** — no `get_mcu_status`, no `recorded_data`, no
 `cmd_uid` (`fv2/.../controller.py:742-756`). The tap is therefore duck-typed: it wraps only attributes
@@ -508,6 +576,50 @@ process inheriting fd 1 writes past it. Accepted for phase 1, because the fluidi
 of this process (`control/fluidics.py:277`), which is the case FR-8.6 targets. Second consequence: the tee
 captures *all* stdout, including the remaining `print()` sites under `control/`. That is a feature for a
 run log, and `src="stdout"` lets a consumer separate it.
+
+### 7.5 What the tap can see — the two coverage gaps (FR-9.1 as amended)
+
+**FR-9.1 no longer promises the MCU's full 16.7 Hz frame rate, and nothing in this design delivers it.**
+The tap is a wrapper around reads the host already performs, so it observes exactly what the host
+observes and nothing more: a continuous record is written **whenever the host reads an MCU status frame**,
+bounded above by the MCU's emission rate of one 30-byte frame per 60 ms, and only **for the duration of
+each fluidics command**. Two distinct gaps follow. Both are recorded as **L-4 in `requirements.md`** —
+that document's *telemetry-coverage* limitation, which is **not** the L-4 of §14 below (this design
+numbers its own limitations independently and its L-4 is about provisional budgets; do not conflate the
+two). They are restated here, with the mechanism, so that an implementer who reads only §7 still leaves
+with both.
+
+**Gap 1 — nothing is captured between commands.** `get_mcu_status()`
+(`fv2/software/fluidics/control/controller.py:206-213`) is reached from exactly one production site: the
+busy loop in `wait_for_completion()` (`:192-198`), itself reached only from `selector_valve.py:54`,
+`:58`, `:64` and `disc_pump.py:14`, `:18`, `:22`. The host therefore reads the port **only while a
+command is in flight**. Between commands nothing polls, the wrapper is never invoked, and no frame is
+captured — however long that interval lasts.
+
+**Gap 2 — frames are lost even inside a command.** `get_mcu_status()` reads through
+`read_received_packet_nowait(discard_buffer=True)`: the buffer is drained and **only the most recent
+packet survives** each call. Frames emitted between two consecutive reads are discarded by the existing
+code before any capture wrapper can observe them. Inside a command window the effective sample rate is
+therefore the host's poll rate, **not** the MCU's 16.7 Hz emission rate. Wrapping `get_mcu_status` cannot
+recover them, because the loss happens beneath the wrapped call.
+
+**Do not "fix" this by adding a poller.** A background thread, timer, or poll loop introduced to raise the
+capture rate is **forbidden by FR-9.4** — it is added device interaction existing solely to satisfy a
+capture target, which inverts the cross-cutting rule that observation must not change instrument
+behaviour (NFR-7) — and FR-9.1 as amended says so in terms: no poller, thread, or timer of our own. It is
+also technically counterproductive: a second reader would **contend with the existing consumer over the
+same discarding read path**, and because each read drains the buffer, the poller and `wait_for_completion()`
+would steal frames from one another — degrading the very command-completion detection the fluidics stack
+depends on. Closing either gap properly is a fluidics change, not a logging one. §11's Tier-1 test makes
+this machine-checkable rather than prose-enforced: it asserts the tap creates no thread and no timer.
+
+**Consequences carried by this design.** (a) A telemetry series in `run_logs/` is a record of *what the
+host observed*, not of what the instrument emitted; absence of a frame is not evidence of absence of an
+event, and rates, integrals, or durations must not be computed from inter-record intervals without
+accounting for both gaps. (b) `mcu_elapsed_s` (§3.3) and `seq` are what let a reader localise where
+coverage thinned. (c) NFR-6.1's 60,000 records per fluidics-hour is an **upper bound**, not an expected
+value; the NFR-6.2 ceiling is unaffected because it bounds from above, and the NFR-6.2 test drives all
+60,000 frames through the tap directly, so neither gap lowers what that test writes.
 
 ---
 
@@ -677,7 +789,13 @@ implements none of `get_mcu_status`, `recorded_data`, or `cmd_uid`, and CI does 
   double implementing the pinned contract: a `recorded_data` dict with exactly the twelve keys of
   `controller.py:326-339`, a `get_mcu_status()` returning the execution status, and an incrementing
   `cmd_uid`. It drives the tap through continuous/discrete classification, the Q-1 envelope field, the
-  identifiers, and the FR-9.4 pass-through assertions.
+  identifiers, and the FR-9.4 pass-through assertions. It also makes **FR-9.4 machine-checkable rather
+  than prose-enforced**: the test asserts that installing the tap and driving a full command creates **no
+  new thread and no timer** — `threading.enumerate()` is unchanged across install, capture, and teardown,
+  and no `threading.Timer` is constructed — and that the underlying controller is called exactly as often
+  as it is without the tap. This is the guard on §7.5's argument, which holds only for as long as no
+  poller exists; it sits in Tier 1 deliberately, because a submodule-gated skip is indistinguishable from
+  a pass.
 - **Tier 2 (submodule-gated, `pytest.importorskip`).** Where `software/fluidics_v2/` is present, a
   contract test constructs a real `FluidController("sim", use_cobs=False)` and injects a fake serial
   object exposing `in_waiting` and `read()` — all that `read_received_packet_nowait` uses
@@ -727,17 +845,21 @@ recalibrated without editing test bodies.
 ## 12. Amendments to scope (Q-1 → O2)
 
 Scope `O2` classifies the 30-byte MCU status frame into two categories: **continuous** (four pressures,
-two flow rates, integrated volume) at full rate, and **discrete** (five valve positions, bubble sensors,
-solenoid word) on transition. It leaves **pump power** and **elapsed time** unclassified. This design
-amends O2 as follows. A reader comparing this document against `scope.md` should look here for the
-difference.
+two flow rates, integrated volume), recorded per frame, and **discrete** (five valve positions, bubble
+sensors, solenoid word), recorded on transition. It leaves **pump power** and **elapsed time**
+unclassified. This design amends O2 as follows. A reader comparing this document against `scope.md`
+should look here for the difference. One bound applies to everything below and is not re-argued in each
+bullet: O2's "per frame" means **per frame the host reads**, per FR-9.1 as amended, with the two coverage
+gaps of §7.5.
 
-- **Pump power → continuous, full rate.** It is an analog actuator level whose transients are exactly what
+- **Pump power → continuous.** The classification is the decision here; the capture rate is FR-9.1's and
+  is whatever §7.5 allows. Pump power is an analog actuator level whose transients are exactly what
   explains a pressure or flow anomaly, and it is the physical driver of the integrated volume that O2
-  already classifies as continuous. Recording an effect at full rate while sampling its cause only on
-  transition would be incoherent. It is already decoded inside the same frame
+  already classifies as continuous. Recording an effect at the continuous group's capture rate while
+  sampling its cause only on transition would be incoherent. It is already decoded inside the same frame
   (`fv2/software/fluidics/control/controller.py:255`, `measurement_pump_power`), so it costs nothing
-  extra to write.
+  extra to write. Group membership carries **no** promise of 16.7 Hz coverage: pump power inherits the
+  same bound as the rest of the continuous group.
 - **Elapsed time → neither continuous nor discrete. It becomes a mandatory *envelope* field.** This
   **widens O2's classification scheme by a third category**, which is why it is recorded as an amendment
   rather than as a sorting of two more fields into the existing two.
@@ -753,11 +875,12 @@ difference.
 
   The correct grounds for the envelope placement are:
 
-  1. **It rides along for free.** Continuous records are already emitted at full rate (FR-9.1), so
-     carrying one additional byte inside records that exist anyway costs nothing.
+  1. **It rides along for free.** Continuous records are already being written whenever the host reads a
+     frame (FR-9.1 as amended), so carrying one additional byte inside records that exist anyway costs
+     nothing.
   2. **Discrete classification would be actively worse.** Treating it as on-transition would emit its own
-     transition record roughly once per second, for a value already present in records being written at
-     ~16.7 Hz — strictly more volume for strictly no more information.
+     transition record roughly once per second, for a value already present in the telemetry records
+     being written anyway — strictly more volume for strictly no more information.
   3. **Its reset is a program-boundary marker.** Because it zeroes at each internal program start, the
      transition to a lower value identifies a new MCU program beginning. That is a correlation signal,
      which is what an envelope is for, rather than a fluid-path measurement.
@@ -765,9 +888,9 @@ difference.
      pressures and flow rates would misdescribe it.
 
   It is carried as `mcu_elapsed_s` in the envelope of **every** record — non-null on every `telemetry`
-  record, explicit `null` elsewhere (§3). Readers must **not** treat it as a monotonic clock: it is
-  bounded, low-resolution, and resets. It supports program-boundary detection and coarse MCU-vs-host
-  reconciliation, not frame-level ordering.
+  record, explicit `null` elsewhere (§3, assembled in §3.3). Readers must **not** treat it as a monotonic
+  clock: it is bounded, low-resolution, and resets. It supports program-boundary detection and coarse
+  MCU-vs-host reconciliation, not frame-level ordering.
 
 A test asserts the invariant: **no `kind="telemetry"` record may carry `mcu_elapsed_s: null`.**
 
@@ -808,7 +931,9 @@ pays a few microseconds for `getMessage()`; the expensive work (regex, JSON, I/O
 Alternative: a single logging ingress with the payload smuggled in `extra`. Rejected: it forces every
 structured producer to fabricate a message string, routes telemetry through every other handler on the
 `squid` root — including the console and `acquisition.log`, which would flood the text log and cut against
-NFR-8's spirit — and makes a payload's fate depend on level filtering meant for text.
+NFR-8's spirit — and makes a payload's fate depend on level filtering meant for text. This bypass is also
+what makes the `lvl: "DEBUG"` on telemetry records safe (§3.3): a DEBUG record reaches the sink and
+nothing else, whereas restoring the logging ingress would drown the console in frames under `--verbose`.
 
 **DD-7 — The telemetry tap wraps instance attributes, not the class.** Alternative: patch
 `FluidController.get_mcu_status` at class level. Rejected: it affects every instance in the process,
@@ -845,7 +970,10 @@ kept because two processes cannot safely interleave into one handle.
 
 L-1 (activity outside an acquisition window reaches only `main_hcs.log`), L-2 (the discrete telemetry
 stream is derived, not as-is), and L-3 (nothing fluidic is captured when `RUN_FLUIDICS` is false) stand
-exactly as written in `requirements.md`. This design adds one.
+exactly as written in `requirements.md`. `requirements.md` also carries an **L-4 of its own** — the two
+telemetry coverage gaps that accompany the FR-9.1 amendment — which this design restates in full, with the
+mechanism, in **§7.5**. The two documents number their limitations independently, so **the L-4 below is a
+different item**: it is about provisional budgets, not about telemetry coverage. Do not conflate them.
 
 ### L-4: Every numeric budget is provisional and unvalidated
 
@@ -882,7 +1010,7 @@ feature** (A3). The mechanism and the full reasoning are in §7.1.
 | FR-1.8 | C-4 | One `write()` per complete line plus the flush policy; only the trailing line can be partial |
 | FR-2.1 | C-2, C-4 | JSON-lines, one object per line |
 | FR-2.2 | C-2, C-5 | `record.getMessage()` verbatim into `msg`; no reformat, no truncation, no re-levelling |
-| FR-2.3 | C-2, C-5 | `ts` (ms), `src`, `lvl`, `tid` (native), plus the `ids` block |
+| FR-2.3 | C-2, C-5, C-9 | `ts` (ms), `src`, `lvl`, `tid` (native) and the `ids` block on every record, plus the mandatory `mcu_elapsed_s` on telemetry records, recorded as read; the complete assembled envelope is §3.3 |
 | FR-2.4 | C-2, C-4 | `kind="error"` placeholder; never raises into the emitting thread |
 | FR-3.1 | C-6 | `Correlation.experiment_ID` stamped on every record |
 | FR-3.2 | C-6, C-12 | `set_run_id()` after `RunStateWriter.start` at `multi_point_controller.py:911-917` |
@@ -911,10 +1039,10 @@ feature** (A3). The mechanism and the full reasoning are in §7.1.
 | FR-8.4 | C-13 | `callable()` guard at `:264`, `:271`, `:305`; the diagnostic is logged regardless |
 | FR-8.5 | C-13, C-6 | Parameters `event`: rounds, port→reagent map, sequence path + SHA-256, before/after partition, config path |
 | FR-8.6 | C-8, C-9 | Stdout tee + instance wrappers; **no file under `software/fluidics_v2/` is touched** (§7.1) |
-| FR-9.1 | C-9 | Continuous group at full rate, including pump power per the §12 amendment |
+| FR-9.1 | C-9 | Continuous group — including pump power per the §12 amendment — captured on every status frame the host reads, bounded above by the one-frame-per-60 ms emission rate, for the duration of each command; **no poller, thread, or timer is added** (FR-9.4). The two coverage gaps this leaves are stated in §7.5 |
 | FR-9.2 | C-9 | Baseline record at capture start, then transition-only records; L-2 |
-| FR-9.3 | C-9, C-6 | Telemetry records carry the full `ids` block including `cmd_uid` and the MCU echo |
-| FR-9.4 | C-9 | Call-through wrappers; no lock, no extra device I/O, values unchanged |
+| FR-9.3 | C-9, C-6 | Telemetry records carry the full `ids` block including `cmd_uid` and the MCU echo; assembled with FR-2.3's `mcu_elapsed_s` into one schema in §3.3 |
+| FR-9.4 | C-9, C-16 | Call-through wrappers; no lock, no extra device I/O, no poller/thread/timer, values unchanged (§7.3, §7.5). The Tier-1 test asserts mechanically that installing the tap creates no thread and no timer (§11) |
 | FR-9.5 | C-9 | Execution status captured at the `get_mcu_status` return point |
 | FR-9.6 | C-1, C-13 | `run_logs_capture_fluidics_telemetry`; appears in the FR-13.5 snapshot |
 | FR-10.1 | C-15 | Nine one-line changes at the enumerated anchors |
@@ -952,8 +1080,8 @@ feature** (A3). The mechanism and the full reasoning are in §7.1.
 | NFR-4 | C-1…C-9, C-16 | No Qt import anywhere under `squid/run_logs/`, asserted in a clean subprocess; fluidics path run with `log_callback=None` and no `QApplication` |
 | NFR-5 | C-16 | Existing simulation substrate plus the Tier-1 in-tree double; standard pytest invocation; fixtures close what they build |
 | NFR-6 | C-2, C-4 | Volume accepted, growth bounded: fixed envelope, bounded queue, no rotation but a published footprint |
-| NFR-6.1 | C-2 | The envelope of §3 is the published model; `S` becomes measurable on first write |
-| NFR-6.2 | C-16, C-1 | 60,000-frame equivalent test against `budget_bytes_per_fluidics_hour` |
+| NFR-6.1 | C-2 | The envelope of §3 — assembled for telemetry in §3.3 — is the published model; `S` becomes measurable on first write; the 60,000-records-per-fluidics-hour figure is a ceiling, not an expected value (§7.5) |
+| NFR-6.2 | C-16, C-1 | 60,000-frame equivalent test against `budget_bytes_per_fluidics_hour`; the test drives all 60,000 frames through the tap, so the §7.5 gaps do not lower what it writes |
 | NFR-6.3 | C-16, C-1 | Non-fluidics run against `budget_nonfluidics_size_factor`; helped by DD-9 keeping the text worker log out of `run_logs/` |
 | NFR-7 | C-9, C-13, C-16 | Call-through wrappers, no lock, no new device I/O; before/after equivalence test on `coordinates.csv`, image count, `acquisition.yaml` fields and zarr `_squid` attributes |
 | NFR-8 | C-16 | FR-12 characterisation tests are the enforcement; no existing message string is edited by this feature |
@@ -963,5 +1091,7 @@ feature** (A3). The mechanism and the full reasoning are in §7.1.
 | NFR-12 | C-4, C-6, C-14, C-16 | Per-experiment directory, append mode, pid/label qualification, registry collision guard; two-run concurrency test |
 | NFR-13 | C-4, C-16 | Flush policy bounding R-2; `SIGKILL` test asserts all but the final line parse cleanly |
 
-Every FR and NFR in `requirements.md` is mapped; there are no orphan requirements and no component
+Every FR and NFR in `requirements.md` is mapped: **67 FR sub-requirements** (FR-1.1 … FR-14.3) and
+**23 NFR entries** (the 13 top-level NFRs, with NFR-1, NFR-3 and NFR-6 additionally listing their
+sub-requirements individually), **90 rows** in total. There are no orphan requirements and no component
 without at least one requirement.
