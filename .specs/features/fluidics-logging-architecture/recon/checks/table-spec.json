@@ -1,0 +1,2833 @@
+{
+  "_file": "table-spec.json",
+  "_purpose": "Machine-readable transcription of design.md §4.1-§4.12. Drives V7 (checks/v7_tables.py), which carries no schema knowledge of its own: every table name, column name, vocabulary, conditional and uniqueness constraint below is data, and v7 implements only the generic constraint kinds.",
+  "_source": "design.md §4. Register and table schemas (lines 516-906).",
+  "_constraint_kinds": {
+    "match": "Normalised column names that identify the table inside its section. A discriminator, not the full column list -- so a table missing a specified column FAILS the column check instead of silently not being found.",
+    "columns": "The full expected column list, normalised. columns_mode=exact requires set equality; superset requires the listed columns to be present and permits extras.",
+    "columns_mode": "exact | superset. exact is used for the fully specified registers of §4.1-§4.9; superset for the §4.10 catalogue, whose Columns cell names the required columns without claiming to be an exhaustive list (map-03 §1.3 legitimately adds `Application mode`; §4.10 itself says 'plus the stated primitive->application-mode mapping').",
+    "non_blank": "Columns validated non-empty for every row. Per §4's preamble, the literal not-applicable marker counts as populated only where explicitly allowed -- so a dash in a non_blank column fails unless the column is listed in dash_ok.",
+    "dash_ok": "Columns where the not-applicable marker is an allowed populated value.",
+    "closed": "Closed vocabularies. values = exact matches; prefixes = value must start with one of these (for parameterised forms such as `executed-check:<what>`); multi = the cell may carry several values from the set (§4.7a's Disposition is 'one or more of'); dash_ok as above.",
+    "value_pattern": "A regex every non-blank, non-dash value of a single-valued column must match. Used for key/identifier shapes.",
+    "conditional": "column is required (non-blank and non-dash) when the `when` predicate holds on the same row. otherwise = dash (must be the not-applicable marker), dash_or_empty, or unconstrained. `dash` is used only where design.md states 'otherwise `—`' in so many words; elsewhere the negative direction is left unconstrained, because failing a row for carrying extra true information is not an obligation any requirement states.",
+    "unique": "Columns whose values must be unique within the table.",
+    "dense_int_unique": "Columns that must hold integers 1..n, each exactly once.",
+    "exactly_one": "A (column, value) pair that must occur on exactly one row.",
+    "row_count": "An exact row count, optionally over the subset matching a filter regex.",
+    "contains_any": "The cell must contain at least one of the listed literals. Used for `Target` columns whose vocabulary design.md fixes globally (§2.7's four labels) without pinning the cell to a bare value: the sanctioned claim-level form is a brace token, a row may attribute two halves to two generations, and a cell may carry a trailing finding identifier. An exact vocabulary there fails a correct row -- `{PINNED}` and `{SQUID-SIDE}` `FLA-F-042` is precisely the construction §2.7 and map-00 §1.4.1 prescribe.",
+    "dash_ok_all": "Every non_blank column of this table also accepts the not-applicable marker. Set on the §4.10 catalogue entries, for which design.md states a column list but no blank rule: there the obligation is that the cell is authored, and the dash is an authored statement that the attribute does not apply, not an omission. §4's 'explicitly allowed' preamble governs the tables that do state a blank rule -- §4.1-§4.9, §4.11, §4.12 -- where dash_ok is listed column by column instead."
+  },
+  "_traps": [
+    "map-05 §3.x `Bypass` is conditional: non-dash IFF `In main log` = No (design.md:655). map-06 §1.1 `Bypass` has NO such conditional -- its whole spec is 'slug into map-05 §4, or —' (design.md:761). Applying one table's rule to the other fails a correct artifact. They are separate entries below and neither shares the other's conditional.",
+    "`Flows through logging framework` is mandatory on map-05 §3.2 only; the dash is permitted on §3.1 and §3.3 (design.md:653). Hence three separate entries for three tables with identical headers, section-scoped."
+  ],
+  "_vocabularies": {
+    "target4": [
+      "PINNED",
+      "SF@HEAD",
+      "BOTH",
+      "SQUID-SIDE"
+    ],
+    "target3": [
+      "PINNED",
+      "SF@HEAD",
+      "BOTH"
+    ],
+    "yesno_caps": [
+      "Yes",
+      "No"
+    ],
+    "yesno_lower": [
+      "yes",
+      "no"
+    ]
+  },
+  "tables": [
+    {
+      "id": "findings-register",
+      "name": "Findings register",
+      "design_ref": "design.md §4.1",
+      "requirements": [
+        "FR-21",
+        "FR-21.1",
+        "FR-21.2",
+        "FR-21.3",
+        "FR-21.4"
+      ],
+      "artifact": "map-07",
+      "section": "2",
+      "section_note": "design.md §4.1 names `map-07 §2`; the register table itself sits at §2.2, which is inside §2's subtree. Section scoping is by subtree, so both spellings resolve.",
+      "match": [
+        "id",
+        "class",
+        "severity"
+      ],
+      "columns": [
+        "id",
+        "title",
+        "class",
+        "target",
+        "anchor",
+        "consequence",
+        "severity",
+        "verification",
+        "forwarded",
+        "status",
+        "refs"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "id",
+        "title",
+        "class",
+        "target",
+        "anchor",
+        "consequence",
+        "severity",
+        "verification",
+        "forwarded",
+        "status",
+        "refs"
+      ],
+      "dash_ok": [
+        "severity"
+      ],
+      "value_pattern": {
+        "id": "^FLA-F-[0-9]{3}$"
+      },
+      "closed": {
+        "class": {
+          "values": [
+            "raising-stub",
+            "thread-never-started",
+            "inverted-branch",
+            "unreachable-branch",
+            "assert-only-validation",
+            "unreachable-capability",
+            "unrunnable-script",
+            "missing-config-key",
+            "dead-code",
+            "silent-discard",
+            "no-readback",
+            "unbounded-wait",
+            "disabled-check",
+            "hardcoded-path",
+            "hardcoded-override",
+            "sticky-state",
+            "unit-mismatch",
+            "doc-code-mismatch",
+            "qty-mismatch",
+            "bypass",
+            "observability-loss",
+            "security-forwarded",
+            "source-conflict",
+            "oi-contradiction",
+            "note-contradiction"
+          ]
+        },
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH",
+            "SQUID-SIDE"
+          ]
+        },
+        "severity": {
+          "values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "dash_ok": true
+        },
+        "verification": {
+          "values": [
+            "static-read",
+            "replica-run",
+            "remote-query",
+            "derived-semantics"
+          ],
+          "prefixes": [
+            "executed-check:"
+          ]
+        },
+        "forwarded": {
+          "values": [
+            "no",
+            "forwarded:security"
+          ]
+        },
+        "status": {
+          "values": [
+            "open"
+          ],
+          "prefixes": [
+            "withdrawn:"
+          ]
+        }
+      },
+      "unique": [
+        "id"
+      ],
+      "notes": [
+        "`Severity` is never a substitute for `Consequence`: `consequence` is in non_blank and is NOT in dash_ok, which is how FR-21's 'no entry classified by severity alone' is enforced."
+      ]
+    },
+    {
+      "id": "class-vocabulary",
+      "name": "Printed Class vocabulary",
+      "design_ref": "design.md §4.1 ('the vocabulary list printed in map-07 §1, which is what the enum check validates against')",
+      "requirements": [
+        "FR-21.1"
+      ],
+      "artifact": "map-07",
+      "section": "1",
+      "match": [
+        "value",
+        "what it classifies"
+      ],
+      "columns": [
+        "value",
+        "what it classifies"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "value",
+        "what it classifies"
+      ],
+      "closed": {
+        "value": {
+          "values": [
+            "raising-stub",
+            "thread-never-started",
+            "inverted-branch",
+            "unreachable-branch",
+            "assert-only-validation",
+            "unreachable-capability",
+            "unrunnable-script",
+            "missing-config-key",
+            "dead-code",
+            "silent-discard",
+            "no-readback",
+            "unbounded-wait",
+            "disabled-check",
+            "hardcoded-path",
+            "hardcoded-override",
+            "sticky-state",
+            "unit-mismatch",
+            "doc-code-mismatch",
+            "qty-mismatch",
+            "bypass",
+            "observability-loss",
+            "security-forwarded",
+            "source-conflict",
+            "oi-contradiction",
+            "note-contradiction"
+          ]
+        }
+      },
+      "unique": [
+        "value"
+      ],
+      "row_count": {
+        "equals": 25
+      }
+    },
+    {
+      "id": "unknowns-register",
+      "name": "Unknowns register",
+      "design_ref": "design.md §4.2",
+      "requirements": [
+        "FR-22",
+        "FR-22.1",
+        "FR-22.2",
+        "FR-22.3",
+        "NFR-6"
+      ],
+      "artifact": "map-08",
+      "section": "1",
+      "match": [
+        "id",
+        "disposition",
+        "obtainability"
+      ],
+      "columns": [
+        "id",
+        "source",
+        "source key",
+        "question",
+        "disposition",
+        "resolution evidence",
+        "superseded by",
+        "what would resolve it",
+        "obtainability",
+        "refs"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "id",
+        "source",
+        "source key",
+        "question",
+        "disposition",
+        "resolution evidence",
+        "superseded by",
+        "obtainability",
+        "refs"
+      ],
+      "dash_ok": [
+        "source key",
+        "resolution evidence",
+        "superseded by",
+        "obtainability",
+        "refs",
+        "what would resolve it"
+      ],
+      "value_pattern": {
+        "id": "^FLA-U-[0-9]{3}$"
+      },
+      "closed": {
+        "disposition": {
+          "values": [
+            "carried-forward",
+            "resolved",
+            "superseded"
+          ]
+        },
+        "obtainability": {
+          "values": [
+            "in-scope",
+            "blocked:NFR-4",
+            "blocked:NFR-4.1",
+            "blocked:out-of-repo"
+          ],
+          "dash_ok": true
+        },
+        "source": {
+          "prefixes": [
+            "recon-logging.md §9 item",
+            "recon-fluidics.md §4 item",
+            "recon-fluidics-v2.md §13 item",
+            "new:map-"
+          ]
+        }
+      },
+      "conditional": [
+        {
+          "column": "resolution evidence",
+          "when": {
+            "column": "disposition",
+            "equals": [
+              "resolved"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:573"
+        },
+        {
+          "column": "superseded by",
+          "when": {
+            "column": "disposition",
+            "equals": [
+              "superseded"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:574"
+        },
+        {
+          "column": "what would resolve it",
+          "when": {
+            "column": "disposition",
+            "equals": [
+              "carried-forward"
+            ]
+          },
+          "otherwise": "unconstrained",
+          "design_ref": "design.md:575"
+        },
+        {
+          "column": "obtainability",
+          "when": {
+            "column": "disposition",
+            "equals": [
+              "carried-forward"
+            ]
+          },
+          "otherwise": "unconstrained",
+          "design_ref": "design.md:576"
+        },
+        {
+          "column": "source key",
+          "when": {
+            "column": "source",
+            "regex": "recon-fluidics\\.md §4"
+          },
+          "otherwise": "unconstrained",
+          "design_ref": "design.md:570"
+        }
+      ],
+      "unique": [
+        "id"
+      ],
+      "row_count": {
+        "min": 26,
+        "note": "FR-22's baseline 10+6+10; V5(1) re-derives the 26 from the source sections rather than trusting this arithmetic. Merging is forbidden, splitting is not, hence >= rather than =."
+      }
+    },
+    {
+      "id": "errata-register",
+      "name": "Errata register",
+      "design_ref": "design.md §4.3",
+      "requirements": [
+        "NFR-10.1",
+        "FR-2.3"
+      ],
+      "artifact": "map-08",
+      "section": "2",
+      "match": [
+        "id",
+        "report",
+        "propagation ban"
+      ],
+      "columns": [
+        "id",
+        "report",
+        "section",
+        "superseded claim",
+        "correcting evidence",
+        "kind",
+        "propagation ban",
+        "finding"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "id",
+        "report",
+        "section",
+        "superseded claim",
+        "correcting evidence",
+        "kind",
+        "propagation ban",
+        "finding"
+      ],
+      "dash_ok": [
+        "finding"
+      ],
+      "value_pattern": {
+        "id": "^FLA-E-[0-9]{3}$"
+      },
+      "closed": {
+        "report": {
+          "values": [
+            "recon-logging.md",
+            "recon-fluidics.md",
+            "recon-fluidics-v2.md"
+          ]
+        },
+        "kind": {
+          "values": [
+            "wrong",
+            "stale",
+            "internal-conflict"
+          ]
+        },
+        "propagation ban": {
+          "values": [
+            "yes",
+            "no"
+          ]
+        }
+      },
+      "conditional": [
+        {
+          "column": "finding",
+          "when": {
+            "column": "kind",
+            "equals": [
+              "internal-conflict"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:606"
+        }
+      ],
+      "unique": [
+        "id"
+      ]
+    },
+    {
+      "id": "sink-inventory-3-1",
+      "name": "Sink inventory 3.1 -- text log sinks",
+      "design_ref": "design.md §4.4",
+      "requirements": [
+        "FR-13",
+        "FR-13.1"
+      ],
+      "artifact": "map-05",
+      "section": "3.1",
+      "match": [
+        "sink",
+        "in main log",
+        "bypass"
+      ],
+      "columns": [
+        "sink",
+        "destination",
+        "writer",
+        "format",
+        "in main log",
+        "qualifier",
+        "role",
+        "flows through logging framework",
+        "target",
+        "bypass",
+        "findings"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "sink",
+        "destination",
+        "writer",
+        "format",
+        "in main log",
+        "role",
+        "flows through logging framework",
+        "target",
+        "bypass",
+        "findings"
+      ],
+      "dash_ok": [
+        "flows through logging framework",
+        "bypass",
+        "findings"
+      ],
+      "closed": {
+        "format": {
+          "values": [
+            "free-text(baseline)",
+            "free-text(other)",
+            "CSV",
+            "JSON",
+            "YAML",
+            "zarr-attrs",
+            "image",
+            "zero-byte-marker",
+            "in-memory-tuple",
+            "uvicorn-default"
+          ]
+        },
+        "in main log": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "role": {
+          "values": [
+            "main-log",
+            "peer-handler",
+            "derived-record",
+            "export",
+            "foreign-logger"
+          ]
+        },
+        "flows through logging framework": {
+          "values": [
+            "Yes",
+            "No"
+          ],
+          "dash_ok": true
+        },
+        "target": {
+          "values": [
+            "SQUID-SIDE",
+            "PINNED",
+            "SF@HEAD",
+            "BOTH"
+          ]
+        }
+      },
+      "value_pattern": {
+        "bypass": "^([a-z0-9]+(-[a-z0-9]+)*|exempt:.+)$"
+      },
+      "conditional": [
+        {
+          "column": "bypass",
+          "when": {
+            "column": "in main log",
+            "equals": [
+              "No"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:655"
+        }
+      ],
+      "notes": [
+        "`Qualifier` is deliberately absent from non_blank: §4.4 says it may be blank."
+      ]
+    },
+    {
+      "id": "sink-inventory-3-2",
+      "name": "Sink inventory 3.2 -- structured record artifacts",
+      "design_ref": "design.md §4.4",
+      "requirements": [
+        "FR-13",
+        "FR-13.1"
+      ],
+      "artifact": "map-05",
+      "section": "3.2",
+      "match": [
+        "sink",
+        "in main log",
+        "flows through logging framework"
+      ],
+      "columns": [
+        "sink",
+        "destination",
+        "writer",
+        "format",
+        "in main log",
+        "qualifier",
+        "role",
+        "flows through logging framework",
+        "target",
+        "bypass",
+        "findings"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "sink",
+        "destination",
+        "writer",
+        "format",
+        "in main log",
+        "role",
+        "flows through logging framework",
+        "target",
+        "bypass",
+        "findings"
+      ],
+      "dash_ok": [
+        "bypass",
+        "findings"
+      ],
+      "closed": {
+        "format": {
+          "values": [
+            "free-text(baseline)",
+            "free-text(other)",
+            "CSV",
+            "JSON",
+            "YAML",
+            "zarr-attrs",
+            "image",
+            "zero-byte-marker",
+            "in-memory-tuple",
+            "uvicorn-default"
+          ]
+        },
+        "in main log": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "role": {
+          "values": [
+            "main-log",
+            "peer-handler",
+            "derived-record",
+            "export",
+            "foreign-logger"
+          ]
+        },
+        "flows through logging framework": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "target": {
+          "values": [
+            "SQUID-SIDE",
+            "PINNED",
+            "SF@HEAD",
+            "BOTH"
+          ]
+        }
+      },
+      "value_pattern": {
+        "bypass": "^([a-z0-9]+(-[a-z0-9]+)*|exempt:.+)$"
+      },
+      "conditional": [
+        {
+          "column": "bypass",
+          "when": {
+            "column": "in main log",
+            "equals": [
+              "No"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:655"
+        }
+      ],
+      "notes": [
+        "`Flows through logging framework` is mandatory here and NOT dash_ok: design.md:653 makes it mandatory on table 3.2 specifically, because FR-13.1's per-artifact determination is this column."
+      ]
+    },
+    {
+      "id": "sink-inventory-3-3",
+      "name": "Sink inventory 3.3 -- user-initiated exports",
+      "design_ref": "design.md §4.4",
+      "requirements": [
+        "FR-13",
+        "FR-13.1"
+      ],
+      "artifact": "map-05",
+      "section": "3.3",
+      "match": [
+        "sink",
+        "in main log",
+        "role"
+      ],
+      "columns": [
+        "sink",
+        "destination",
+        "writer",
+        "format",
+        "in main log",
+        "qualifier",
+        "role",
+        "flows through logging framework",
+        "target",
+        "bypass",
+        "findings"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "sink",
+        "destination",
+        "writer",
+        "format",
+        "in main log",
+        "role",
+        "flows through logging framework",
+        "target",
+        "bypass",
+        "findings"
+      ],
+      "dash_ok": [
+        "flows through logging framework",
+        "bypass",
+        "findings"
+      ],
+      "closed": {
+        "format": {
+          "values": [
+            "free-text(baseline)",
+            "free-text(other)",
+            "CSV",
+            "JSON",
+            "YAML",
+            "zarr-attrs",
+            "image",
+            "zero-byte-marker",
+            "in-memory-tuple",
+            "uvicorn-default"
+          ]
+        },
+        "in main log": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "role": {
+          "values": [
+            "main-log",
+            "peer-handler",
+            "derived-record",
+            "export",
+            "foreign-logger"
+          ]
+        },
+        "flows through logging framework": {
+          "values": [
+            "Yes",
+            "No"
+          ],
+          "dash_ok": true
+        },
+        "target": {
+          "values": [
+            "SQUID-SIDE",
+            "PINNED",
+            "SF@HEAD",
+            "BOTH"
+          ]
+        }
+      },
+      "value_pattern": {
+        "bypass": "^([a-z0-9]+(-[a-z0-9]+)*|exempt:.+)$"
+      },
+      "conditional": [
+        {
+          "column": "bypass",
+          "when": {
+            "column": "in main log",
+            "equals": [
+              "No"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:655"
+        }
+      ]
+    },
+    {
+      "id": "absence-classes",
+      "name": "Absence classes",
+      "design_ref": "design.md §4.5",
+      "requirements": [
+        "FR-13.2"
+      ],
+      "artifact": "map-05",
+      "section": "3.4",
+      "match": [
+        "absence class",
+        "predicate",
+        "scope"
+      ],
+      "columns": [
+        "absence class",
+        "predicate",
+        "scope",
+        "result",
+        "target"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "absence class",
+        "predicate",
+        "scope",
+        "result",
+        "target"
+      ],
+      "closed": {
+        "result": {
+          "prefixes": [
+            "0 matches",
+            "matches only in"
+          ]
+        },
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH",
+            "SQUID-SIDE"
+          ]
+        }
+      }
+    },
+    {
+      "id": "bypass-register",
+      "name": "Bypass register",
+      "design_ref": "design.md §4.6",
+      "requirements": [
+        "FR-14",
+        "FR-14.1",
+        "FR-14.3"
+      ],
+      "artifact": "map-05",
+      "section": "4",
+      "section_scope": "own",
+      "section_scope_note": "Own-window rather than subtree, so that §4.2's sub-table (a different schema) is not matched here.",
+      "match": [
+        "key",
+        "mechanism",
+        "output ends up"
+      ],
+      "columns": [
+        "key",
+        "mechanism",
+        "anchor",
+        "affected modules",
+        "output ends up",
+        "consequence rank",
+        "largest by volume",
+        "platform",
+        "evidence kind",
+        "target",
+        "findings"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "key",
+        "mechanism",
+        "anchor",
+        "affected modules",
+        "output ends up",
+        "consequence rank",
+        "largest by volume",
+        "platform",
+        "evidence kind",
+        "target",
+        "findings"
+      ],
+      "dash_ok": [
+        "findings"
+      ],
+      "value_pattern": {
+        "key": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "closed": {
+        "output ends up": {
+          "values": [
+            "nowhere",
+            "stderr:lastResort",
+            "stderr:console-only",
+            "stdout:uncaptured",
+            "journald",
+            "in-memory-only",
+            "discarded:pythonw"
+          ],
+          "prefixes": [
+            "file:"
+          ]
+        },
+        "largest by volume": {
+          "values": [
+            "yes",
+            "no"
+          ]
+        },
+        "platform": {
+          "values": [
+            "all",
+            "linux",
+            "windows",
+            "macos",
+            "launch:pythonw",
+            "launch:systemd"
+          ]
+        },
+        "evidence kind": {
+          "values": [
+            "[MEASURED]"
+          ],
+          "prefixes": [
+            "[DERIVED:"
+          ]
+        },
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH",
+            "SQUID-SIDE"
+          ]
+        }
+      },
+      "unique": [
+        "key"
+      ],
+      "dense_int_unique": [
+        "consequence rank"
+      ],
+      "exactly_one": [
+        {
+          "column": "largest by volume",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "loggers-outside-hierarchy",
+      "name": "Loggers outside the configured hierarchy",
+      "design_ref": "design.md §4.6 sub-table",
+      "requirements": [
+        "FR-14.2"
+      ],
+      "artifact": "map-05",
+      "section": "4.2",
+      "match": [
+        "module",
+        "logger name produced",
+        "termination"
+      ],
+      "columns": [
+        "module",
+        "anchor",
+        "logger name produced",
+        "termination",
+        "evidence kind"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "module",
+        "anchor",
+        "logger name produced",
+        "termination",
+        "evidence kind"
+      ],
+      "closed": {
+        "termination": {
+          "values": [
+            "root:lastResort(WARNING+)",
+            "discarded(<WARNING)",
+            "both"
+          ]
+        },
+        "evidence kind": {
+          "values": [
+            "read"
+          ],
+          "prefixes": [
+            "[INFERENCE]"
+          ]
+        }
+      }
+    },
+    {
+      "id": "telemetry-disposition",
+      "name": "Telemetry disposition",
+      "design_ref": "design.md §4.7a",
+      "requirements": [
+        "FR-8"
+      ],
+      "artifact": "map-02",
+      "section": "4.1",
+      "match": [
+        "value",
+        "disposition",
+        "persisted in production"
+      ],
+      "columns": [
+        "value",
+        "source",
+        "wire location",
+        "decode anchor",
+        "disposition",
+        "persisted in production",
+        "gate",
+        "consumer",
+        "target"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "value",
+        "source",
+        "wire location",
+        "decode anchor",
+        "disposition",
+        "persisted in production",
+        "gate",
+        "consumer",
+        "target"
+      ],
+      "dash_ok": [
+        "wire location",
+        "gate"
+      ],
+      "closed": {
+        "source": {
+          "values": [
+            "mcu-status-frame",
+            "syringe-pump",
+            "temperature-controller"
+          ]
+        },
+        "disposition": {
+          "values": [
+            "in-memory-overwritten",
+            "returned-and-discarded",
+            "printed",
+            "persisted-gated",
+            "never-populated"
+          ],
+          "multi": true
+        },
+        "persisted in production": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH"
+          ]
+        }
+      },
+      "notes": [
+        "`Disposition` is 'one or more of' (design.md:727), so it is a multi-valued closed vocabulary: v7 splits the cell on commas, semicolons, slashes and `+` outside code spans and validates each item."
+      ]
+    },
+    {
+      "id": "sampling-call-sites",
+      "name": "Sampling regime -- driving call sites",
+      "design_ref": "design.md §4.7b",
+      "requirements": [
+        "FR-8.1"
+      ],
+      "artifact": "map-02",
+      "section": "4.2",
+      "match": [
+        "call site",
+        "loop shape",
+        "buffer policy"
+      ],
+      "columns": [
+        "call site",
+        "loop shape",
+        "buffer policy",
+        "effective rate",
+        "target"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "call site",
+        "loop shape",
+        "buffer policy",
+        "effective rate",
+        "target"
+      ],
+      "contains_any": {
+        "target": [
+          "PINNED",
+          "SF@HEAD",
+          "BOTH",
+          "SQUID-SIDE"
+        ]
+      }
+    },
+    {
+      "id": "persistence-gating",
+      "name": "Persistence gating",
+      "design_ref": "design.md §4.7c",
+      "requirements": [
+        "FR-8.2"
+      ],
+      "artifact": "map-02",
+      "section": "4.3",
+      "match": [
+        "mechanism",
+        "flush/rotation",
+        "timestamp resolution"
+      ],
+      "columns": [
+        "mechanism",
+        "default",
+        "production call sites",
+        "path",
+        "flush/rotation",
+        "timestamp resolution",
+        "target"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "mechanism",
+        "default",
+        "production call sites",
+        "path",
+        "flush/rotation",
+        "timestamp resolution",
+        "target"
+      ],
+      "notes": [
+        "§4.7c says 'No blanks in any column'. Column names normalise away the `(+ anchor)` decoration the artifact uses."
+      ],
+      "contains_any": {
+        "target": [
+          "PINNED",
+          "SF@HEAD",
+          "BOTH",
+          "SQUID-SIDE"
+        ]
+      }
+    },
+    {
+      "id": "sensor-initialisation",
+      "name": "Sensor initialisation",
+      "design_ref": "design.md §4.7d",
+      "requirements": [
+        "FR-8.3"
+      ],
+      "artifact": "map-02",
+      "section": "4.4",
+      "match": [
+        "sensor",
+        "init opcode",
+        "initialised on a production path"
+      ],
+      "columns": [
+        "sensor",
+        "init opcode",
+        "initialised on a production path",
+        "anchor or predicate",
+        "consequence for field meaning",
+        "target"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "sensor",
+        "init opcode",
+        "initialised on a production path",
+        "anchor or predicate",
+        "consequence for field meaning",
+        "target"
+      ],
+      "closed": {
+        "initialised on a production path": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        }
+      },
+      "contains_any": {
+        "target": [
+          "PINNED",
+          "SF@HEAD",
+          "BOTH",
+          "SQUID-SIDE"
+        ]
+      }
+    },
+    {
+      "id": "hardware-config-mismatches",
+      "name": "Hardware and configuration mismatches",
+      "design_ref": "design.md §4.7e",
+      "requirements": [
+        "FR-8.4"
+      ],
+      "artifact": "map-02",
+      "section": "4.5",
+      "match": [
+        "mismatch",
+        "consequence"
+      ],
+      "columns": [
+        "mismatch",
+        "configuration value",
+        "consuming code",
+        "consequence",
+        "target"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "mismatch",
+        "configuration value",
+        "consuming code",
+        "consequence",
+        "target"
+      ],
+      "closed": {
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH",
+            "SQUID-SIDE"
+          ]
+        }
+      },
+      "notes": [
+        "Both anchor columns are non-blank: that is FR-8.4's 'anchors on both sides'."
+      ]
+    },
+    {
+      "id": "fluidics-sink-inventory",
+      "name": "Fluidics observability inventory",
+      "design_ref": "design.md §4.8",
+      "requirements": [
+        "FR-17"
+      ],
+      "artifact": "map-06",
+      "section": "1.1",
+      "match": [
+        "sink",
+        "trigger condition",
+        "source section"
+      ],
+      "columns": [
+        "sink",
+        "mechanism",
+        "anchor",
+        "trigger condition",
+        "default state",
+        "in main log",
+        "target",
+        "bypass",
+        "source section"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "sink",
+        "mechanism",
+        "anchor",
+        "trigger condition",
+        "default state",
+        "in main log",
+        "target",
+        "bypass",
+        "source section"
+      ],
+      "dash_ok": [
+        "bypass"
+      ],
+      "closed": {
+        "default state": {
+          "values": [
+            "on",
+            "off",
+            "always",
+            "operator-initiated"
+          ]
+        },
+        "in main log": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH",
+            "SQUID-SIDE"
+          ]
+        }
+      },
+      "value_pattern": {
+        "bypass": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "notes": [
+        "TRAP: this `Bypass` carries NO conditional. design.md:761 specifies it as 'slug into map-05 §4, or —' and nothing more. map-05 §3.x's In-main-log conditional is NOT applied here. The slug's existence in map-05 §4 is V5's join, not a V7 vocabulary."
+      ]
+    },
+    {
+      "id": "lost-observability-register",
+      "name": "Lost-observability register",
+      "design_ref": "design.md §4.9",
+      "requirements": [
+        "FR-18"
+      ],
+      "artifact": "map-06",
+      "section": "2.1",
+      "match": [
+        "key",
+        "information lost",
+        "loss mechanism"
+      ],
+      "columns": [
+        "key",
+        "information lost",
+        "point of loss",
+        "loss mechanism",
+        "what would be required to observe it",
+        "target",
+        "source item",
+        "findings"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "key",
+        "information lost",
+        "point of loss",
+        "loss mechanism",
+        "what would be required to observe it",
+        "target",
+        "source item",
+        "findings"
+      ],
+      "dash_ok": [
+        "findings"
+      ],
+      "value_pattern": {
+        "key": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "closed": {
+        "loss mechanism": {
+          "values": [
+            "str(e)-truncation",
+            "return-value-discarded",
+            "overwritten-in-memory",
+            "gated-persistence-off",
+            "never-emitted",
+            "stdout-uncaptured",
+            "inert-instrumentation"
+          ]
+        },
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH",
+            "SQUID-SIDE"
+          ]
+        },
+        "source item": {
+          "prefixes": [
+            "recon-fluidics-v2.md §9 bullet",
+            "recon-fluidics.md §2.7 item",
+            "new:map-"
+          ]
+        }
+      },
+      "unique": [
+        "key"
+      ]
+    },
+    {
+      "id": "correlation-identifiers",
+      "name": "Correlation identifiers (FR-18.1 sub-table)",
+      "design_ref": "design.md §4.9 FR-18.1 sub-table",
+      "requirements": [
+        "FR-18.1"
+      ],
+      "artifact": "map-06",
+      "section": "2.2",
+      "match": [
+        "identifier",
+        "exists internally",
+        "emitted on any output"
+      ],
+      "columns": [
+        "identifier",
+        "exists internally",
+        "anchor",
+        "emitted on any output",
+        "where it would appear if emitted"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "identifier",
+        "exists internally",
+        "anchor",
+        "emitted on any output",
+        "where it would appear if emitted"
+      ],
+      "closed": {
+        "exists internally": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "emitted on any output": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        }
+      }
+    },
+    {
+      "id": "persisted-fields",
+      "name": "Persisted-field table (FR-18.2)",
+      "design_ref": "design.md §4.9 FR-18.2 sub-section",
+      "requirements": [
+        "FR-18.2"
+      ],
+      "artifact": "map-06",
+      "section": "2.3",
+      "match": [
+        "field",
+        "anchor"
+      ],
+      "columns": [
+        "field",
+        "anchor"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "field",
+        "anchor"
+      ]
+    },
+    {
+      "id": "two-tree-comparison",
+      "name": "Two-tree comparison",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-2",
+        "FR-2.1"
+      ],
+      "artifact": "map-01",
+      "section": "1",
+      "section_scope": "own",
+      "match": [
+        "attribute",
+        "bears on what can be verified"
+      ],
+      "columns": [
+        "attribute",
+        "pinned value",
+        "sf@head value",
+        "bears on what can be verified"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "attribute",
+        "pinned value",
+        "sf@head value",
+        "bears on what can be verified"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "incompatibility-points",
+      "name": "Five incompatibility points",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-3.1",
+        "FR-3.2"
+      ],
+      "artifact": "map-01",
+      "section": "2.1",
+      "section_note": "design.md §4.10 names `map-01 §2`; the table sits under the numbered sub-heading §2.1, so the section is recorded as resolved rather than as written.",
+      "match": [
+        "failure mode",
+        "mechanical?"
+      ],
+      "columns": [
+        "point (a-e)",
+        "facade anchor",
+        "sf@head anchor",
+        "failure mode",
+        "mechanical?",
+        "why no supported path"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "point (a-e)",
+        "facade anchor",
+        "sf@head anchor",
+        "failure mode",
+        "mechanical?"
+      ],
+      "closed": {
+        "mechanical?": {
+          "values": [
+            "yes",
+            "no"
+          ]
+        }
+      },
+      "conditional": [
+        {
+          "column": "why no supported path",
+          "when": {
+            "column": "mechanical?",
+            "equals": [
+              "no"
+            ]
+          },
+          "otherwise": "unconstrained",
+          "design_ref": "design.md:819"
+        }
+      ],
+      "row_count": {
+        "equals": 5
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "pinned-verification",
+      "name": "Four-point PINNED verification",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-3.3"
+      ],
+      "artifact": "map-01",
+      "section": "3",
+      "match": [
+        "determination",
+        "evidence kind"
+      ],
+      "columns": [
+        "point (1-4)",
+        "determination",
+        "anchor(s)",
+        "evidence kind"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "point (1-4)",
+        "determination",
+        "anchor(s)",
+        "evidence kind"
+      ],
+      "closed": {
+        "determination": {
+          "values": [
+            "verified"
+          ]
+        },
+        "evidence kind": {
+          "prefixes": [
+            "read",
+            "[EXECUTED"
+          ]
+        }
+      },
+      "row_count": {
+        "equals": 4
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "invariance-comparison",
+      "name": "Invariance comparison",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-4"
+      ],
+      "artifact": "map-01",
+      "section": "4.1",
+      "match": [
+        "measure",
+        "pinned value",
+        "sf@head value"
+      ],
+      "columns": [
+        "measure",
+        "pinned value",
+        "sf@head value",
+        "[count …] predicate",
+        "anchor"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "measure",
+        "pinned value",
+        "sf@head value"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "status-frame-field-map",
+      "name": "Status-frame field map",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-5"
+      ],
+      "artifact": "map-02",
+      "section": "1.3",
+      "match": [
+        "bytes",
+        "field",
+        "decode"
+      ],
+      "columns": [
+        "bytes",
+        "field",
+        "decode",
+        "anchor",
+        "target"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "bytes",
+        "field",
+        "decode",
+        "anchor",
+        "target"
+      ],
+      "contains_any": {
+        "target": [
+          "PINNED",
+          "SF@HEAD",
+          "BOTH",
+          "SQUID-SIDE"
+        ]
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "transport-robustness",
+      "name": "Transport robustness",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-5.1"
+      ],
+      "artifact": "map-02",
+      "section": "1.4",
+      "match": [
+        "property",
+        "state",
+        "observable consequence"
+      ],
+      "columns": [
+        "property",
+        "anchor",
+        "state",
+        "observable consequence",
+        "target"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "property",
+        "anchor",
+        "state",
+        "observable consequence",
+        "target"
+      ],
+      "closed": {
+        "state": {
+          "values": [
+            "absent",
+            "disabled",
+            "present"
+          ]
+        }
+      },
+      "notes": [
+        "The `State` enum is what enforces FR-5.1's 'disabled checks distinguished from absent ones'."
+      ],
+      "contains_any": {
+        "target": [
+          "PINNED",
+          "SF@HEAD",
+          "BOTH",
+          "SQUID-SIDE"
+        ]
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "host-side-only-claims",
+      "name": "Host-side-only declarations",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-5.2"
+      ],
+      "artifact": "map-02",
+      "section": "1.5",
+      "match": [
+        "claim",
+        "verifiable from",
+        "tree required to verify"
+      ],
+      "columns": [
+        "claim",
+        "verifiable from",
+        "tree required to verify"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "claim",
+        "verifiable from",
+        "tree required to verify"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "valve-confirmation-semantics",
+      "name": "Valve confirmation semantics per generation",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-6.1"
+      ],
+      "artifact": "map-02",
+      "section": "2.3",
+      "match": [
+        "subject",
+        "pinned",
+        "sf@head"
+      ],
+      "columns": [
+        "subject",
+        "pinned",
+        "sf@head"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "subject",
+        "pinned",
+        "sf@head"
+      ],
+      "notes": [
+        "Section-scoped because map-02 §3.5 carries an identically shaped table; a header signature alone cannot tell the two apart."
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "valve-classes-no-production-path",
+      "name": "Valve classes without a production path",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-6.2"
+      ],
+      "artifact": "map-02",
+      "section": "2.4",
+      "match": [
+        "class",
+        "wrapper",
+        "actual callers"
+      ],
+      "columns": [
+        "class",
+        "wrapper",
+        "production caller",
+        "actual callers"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "class",
+        "wrapper",
+        "production caller",
+        "actual callers"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "actuation-subsystems",
+      "name": "Actuation subsystems",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-7"
+      ],
+      "artifact": "map-02",
+      "section": "3.1",
+      "match": [
+        "subsystem",
+        "device",
+        "through mcu?"
+      ],
+      "columns": [
+        "subsystem",
+        "device",
+        "link + parameters",
+        "through mcu?",
+        "quantity commanded",
+        "completion detection",
+        "anchor",
+        "target"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "subsystem",
+        "device",
+        "through mcu?",
+        "quantity commanded",
+        "completion detection",
+        "anchor",
+        "target"
+      ],
+      "closed": {
+        "through mcu?": {
+          "values": [
+            "yes",
+            "no"
+          ]
+        }
+      },
+      "contains_any": {
+        "target": [
+          "PINNED",
+          "SF@HEAD",
+          "BOTH",
+          "SQUID-SIDE"
+        ]
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "unreachable-capabilities",
+      "name": "Unreachable capabilities",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-7.2"
+      ],
+      "artifact": "map-02",
+      "section": "3.4",
+      "match": [
+        "capability",
+        "encoder anchor",
+        "only callers"
+      ],
+      "columns": [
+        "capability",
+        "encoder anchor",
+        "only callers"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "capability",
+        "encoder anchor",
+        "only callers"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "temperature-control-per-generation",
+      "name": "Temperature control per generation",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-7.3"
+      ],
+      "artifact": "map-02",
+      "section": "3.5",
+      "match": [
+        "subject",
+        "pinned",
+        "sf@head"
+      ],
+      "columns": [
+        "subject",
+        "pinned",
+        "sf@head"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "subject",
+        "pinned",
+        "sf@head"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "sequence-schema-per-generation",
+      "name": "Sequence schema per generation",
+      "design_ref": "design.md §4.10 (one table per generation -- two blocks)",
+      "requirements": [
+        "FR-9"
+      ],
+      "artifact": "map-03",
+      "section": "1.1",
+      "match": [
+        "field",
+        "type",
+        "meaning"
+      ],
+      "columns": [
+        "field",
+        "type",
+        "meaning",
+        "anchor"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 2,
+      "non_blank": [
+        "field",
+        "type",
+        "meaning",
+        "anchor"
+      ],
+      "notes": [
+        "min_tables=2: §4.10's counting rule makes this one table per generation, i.e. two blocks."
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "operations-primitives",
+      "name": "Operations primitives",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-9.1"
+      ],
+      "artifact": "map-03",
+      "section": "1.3",
+      "match": [
+        "primitive",
+        "owning class"
+      ],
+      "columns": [
+        "primitive",
+        "owning class",
+        "anchor"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "primitive",
+        "owning class",
+        "anchor"
+      ],
+      "notes": [
+        "superset: §4.10 says 'plus the stated primitive->application-mode mapping', which map-03 §1.3 renders as an extra `Application mode` column. Exact matching here would fail a correct table."
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "schema-migration-mapping",
+      "name": "Schema migration mapping",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-9.3"
+      ],
+      "artifact": "map-03",
+      "section": "1.5",
+      "match": [
+        "pinned key",
+        "sf@head key",
+        "change kind"
+      ],
+      "columns": [
+        "pinned key",
+        "sf@head key",
+        "change kind",
+        "anchor(s)"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "pinned key",
+        "sf@head key",
+        "change kind",
+        "anchor(s)"
+      ],
+      "closed": {
+        "change kind": {
+          "values": [
+            "renamed",
+            "renested",
+            "revalued",
+            "added",
+            "removed",
+            "strictness"
+          ]
+        }
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "configuration-gates",
+      "name": "Configuration gates",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-10"
+      ],
+      "artifact": "map-03",
+      "section": "2.1",
+      "match": [
+        "flag",
+        "declaration anchor",
+        "reader anchor"
+      ],
+      "columns": [
+        "flag",
+        "declaration anchor",
+        "reader anchor",
+        "default",
+        "overridden where"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "flag",
+        "declaration anchor",
+        "reader anchor",
+        "default",
+        "overridden where"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "dead-config-keys",
+      "name": "Dead / unread config keys",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-10.1"
+      ],
+      "artifact": "map-03",
+      "section": "2.2",
+      "match": [
+        "key",
+        "declaration anchor",
+        "reader"
+      ],
+      "columns": [
+        "key",
+        "declaration anchor",
+        "reader",
+        "overriding literal",
+        "target"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "key",
+        "declaration anchor",
+        "reader",
+        "target"
+      ],
+      "contains_any": {
+        "target": [
+          "PINNED",
+          "SF@HEAD",
+          "BOTH",
+          "SQUID-SIDE"
+        ]
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "facade-public-api",
+      "name": "Facade public API",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-19"
+      ],
+      "artifact": "map-04",
+      "section": "1.1",
+      "match": [
+        "method",
+        "anchor",
+        "purpose"
+      ],
+      "columns": [
+        "method",
+        "anchor",
+        "purpose"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "method",
+        "anchor",
+        "purpose"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "lifecycle-sites",
+      "name": "Lifecycle sites",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-19"
+      ],
+      "artifact": "map-04",
+      "section": "1.2",
+      "match": [
+        "phase",
+        "anchor"
+      ],
+      "columns": [
+        "phase",
+        "anchor"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "phase",
+        "anchor"
+      ],
+      "notes": [
+        "§4.10's third column is written as prose ('`Released` vs `Leaked` handles') rather than as a column name, so only the two named columns are required and extras are permitted."
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "gui-action-map",
+      "name": "GUI action map",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-19.2"
+      ],
+      "artifact": "map-04",
+      "section": "3",
+      "match": [
+        "operator action",
+        "widget anchor"
+      ],
+      "columns": [
+        "operator action",
+        "widget anchor",
+        "facade method",
+        "gating note"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "operator action",
+        "widget anchor",
+        "facade method",
+        "gating note"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "cross-boundary-state-defects",
+      "name": "Cross-boundary state defects",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-19.3"
+      ],
+      "artifact": "map-04",
+      "section": "4",
+      "match": [
+        "state",
+        "mechanism",
+        "consequence"
+      ],
+      "columns": [
+        "state",
+        "mechanism",
+        "clearing paths",
+        "non-clearing paths",
+        "consequence"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "state",
+        "mechanism",
+        "clearing paths",
+        "non-clearing paths",
+        "consequence"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "driver-reach",
+      "name": "Driver reach",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-20"
+      ],
+      "artifact": "map-04",
+      "section": "5.1",
+      "match": [
+        "module",
+        "can control fluidics?",
+        "can disable fluidics?"
+      ],
+      "columns": [
+        "module",
+        "can control fluidics?",
+        "can disable fluidics?",
+        "evidence"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "module",
+        "can control fluidics?",
+        "can disable fluidics?",
+        "evidence"
+      ],
+      "closed": {
+        "can control fluidics?": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        },
+        "can disable fluidics?": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        }
+      },
+      "notes": [
+        "Two separate booleans are what enforce FR-20's 'answered separately'."
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "scheduler-component-existence",
+      "name": "Scheduler component existence",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-20.1"
+      ],
+      "artifact": "map-04",
+      "section": "5.2",
+      "match": [
+        "component named by",
+        "exists as code?"
+      ],
+      "columns": [
+        "component named by",
+        "exists as code?"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "component named by",
+        "exists as code?"
+      ],
+      "closed": {
+        "exists as code?": {
+          "values": [
+            "Yes",
+            "No"
+          ]
+        }
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "logging-framework-subjects",
+      "name": "Logging framework subjects",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-11"
+      ],
+      "artifact": "map-05",
+      "section": "1.1",
+      "match": [
+        "concern",
+        "anchor",
+        "detail"
+      ],
+      "columns": [
+        "concern",
+        "anchor",
+        "detail"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "concern",
+        "anchor",
+        "detail"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "logger-naming-conventions",
+      "name": "Logger-naming conventions",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-11.2"
+      ],
+      "artifact": "map-05",
+      "section": "1.3",
+      "match": [
+        "convention",
+        "prevalence"
+      ],
+      "columns": [
+        "convention",
+        "example anchors",
+        "prevalence",
+        "consequence for hierarchy filtering"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "convention",
+        "example anchors",
+        "prevalence",
+        "consequence for hierarchy filtering"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "main-log-attributes",
+      "name": "Main-log attributes",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-12"
+      ],
+      "artifact": "map-05",
+      "section": "2.1",
+      "match": [
+        "attribute",
+        "value",
+        "evidence kind"
+      ],
+      "columns": [
+        "attribute",
+        "value",
+        "anchor",
+        "evidence kind"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "attribute",
+        "value",
+        "anchor",
+        "evidence kind"
+      ],
+      "closed": {
+        "evidence kind": {
+          "values": [
+            "read",
+            "[MEASURED]"
+          ],
+          "prefixes": [
+            "[DERIVED"
+          ]
+        }
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "log-embedded-instrumentation",
+      "name": "Log-embedded instrumentation",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-13.3"
+      ],
+      "artifact": "map-05",
+      "section": "3.5",
+      "match": [
+        "producer",
+        "emitted format"
+      ],
+      "columns": [
+        "producer",
+        "anchor",
+        "emitted format"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "producer",
+        "anchor",
+        "emitted format"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "log-parsing-consumers",
+      "name": "Log-parsing consumers",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-15",
+        "FR-15.1"
+      ],
+      "artifact": "map-05",
+      "section": "5.2",
+      "match": [
+        "consumer",
+        "pattern",
+        "producing anchor"
+      ],
+      "columns": [
+        "consumer",
+        "anchor",
+        "pattern",
+        "producing anchor",
+        "consequence of rewording"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "consumer",
+        "anchor",
+        "pattern",
+        "producing anchor",
+        "consequence of rewording"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "threads-that-log",
+      "name": "Threads that log",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-16"
+      ],
+      "artifact": "map-05",
+      "section": "6.1",
+      "match": [
+        "thread",
+        "logger name"
+      ],
+      "columns": [
+        "thread",
+        "anchor",
+        "logger name"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "thread",
+        "anchor",
+        "logger name"
+      ],
+      "dash_ok_all": true
+    },
+    {
+      "id": "sink-resolution-defects",
+      "name": "Sink-resolution defects",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-16.1"
+      ],
+      "artifact": "map-05",
+      "section": "6.3",
+      "match": [
+        "defect",
+        "verification method"
+      ],
+      "columns": [
+        "defect",
+        "mechanism",
+        "resulting path or collision",
+        "verification method"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "defect",
+        "mechanism",
+        "resulting path or collision",
+        "verification method"
+      ],
+      "closed": {
+        "verification method": {
+          "values": [
+            "static-read",
+            "replica-run",
+            "observation"
+          ]
+        }
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "runtime-knobs",
+      "name": "Runtime knobs",
+      "design_ref": "design.md §4.10",
+      "requirements": [
+        "FR-16.2"
+      ],
+      "artifact": "map-05",
+      "section": "6.4",
+      "match": [
+        "knob",
+        "kind",
+        "reader anchor"
+      ],
+      "columns": [
+        "knob",
+        "kind",
+        "default",
+        "reader anchor",
+        "reachable from a configuration file?"
+      ],
+      "columns_mode": "superset",
+      "min_tables": 1,
+      "non_blank": [
+        "knob",
+        "kind",
+        "default",
+        "reader anchor",
+        "reachable from a configuration file?"
+      ],
+      "closed": {
+        "kind": {
+          "values": [
+            "env-var",
+            "cli-flag",
+            "hardcoded-constant"
+          ]
+        },
+        "reachable from a configuration file?": {
+          "prefixes": [
+            "Yes",
+            "No"
+          ]
+        }
+      },
+      "dash_ok_all": true
+    },
+    {
+      "id": "oi-reconciliation",
+      "name": "OI reconciliation table",
+      "design_ref": "design.md §4.11",
+      "requirements": [
+        "FR-23",
+        "FR-23.1",
+        "FR-23.2"
+      ],
+      "artifact": "map-09",
+      "section": "1",
+      "match": [
+        "oi id",
+        "determination",
+        "gap-table row"
+      ],
+      "columns": [
+        "oi id",
+        "requirement line",
+        "gap-table row",
+        "annotation pointer",
+        "determination",
+        "supporting anchor",
+        "map ref",
+        "finding"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "oi id",
+        "requirement line",
+        "gap-table row",
+        "annotation pointer",
+        "determination",
+        "supporting anchor",
+        "map ref",
+        "finding"
+      ],
+      "dash_ok": [
+        "finding"
+      ],
+      "value_pattern": {
+        "oi id": "^OI-LOG-00[1-4]( inline)?$"
+      },
+      "closed": {
+        "determination": {
+          "values": [
+            "confirms",
+            "refines",
+            "contradicts"
+          ]
+        }
+      },
+      "conditional": [
+        {
+          "column": "finding",
+          "when": {
+            "column": "determination",
+            "equals": [
+              "contradicts"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:863"
+        }
+      ],
+      "unique": [
+        "oi id"
+      ],
+      "row_count": {
+        "equals": 4,
+        "filter": {
+          "column": "oi id",
+          "regex": "^OI-LOG-00[1-4]$"
+        },
+        "note": "Exactly four PRIMARY rows. §4.11's inline sub-rows (`OI-LOG-00n inline`) are excluded by the filter, which is what lets the table satisfy 'four determinations' without dropping an annotation."
+      }
+    },
+    {
+      "id": "root-note-triage",
+      "name": "Root-notes overlap triage table",
+      "design_ref": "design.md §4.12",
+      "requirements": [
+        "FR-24",
+        "FR-24.1"
+      ],
+      "artifact": "map-09",
+      "section": "2.1",
+      "match": [
+        "note",
+        "heading",
+        "verdict"
+      ],
+      "columns": [
+        "note",
+        "heading",
+        "line",
+        "verdict",
+        "topic"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "note",
+        "heading",
+        "line",
+        "verdict",
+        "topic"
+      ],
+      "dash_ok": [
+        "topic"
+      ],
+      "value_pattern": {
+        "note": "^(research/)?(Data Flow|Error Recovery|Full Scheduling Stack)\\.md$"
+      },
+      "closed": {
+        "verdict": {
+          "values": [
+            "overlapping",
+            "non-overlapping"
+          ]
+        },
+        "topic": {
+          "values": [
+            "logging-framework",
+            "main-log-identity",
+            "sinks-and-records",
+            "bypasses",
+            "fluidics-control-path",
+            "fluidics-sequence-schema",
+            "fluidics-acquisition-coupling",
+            "telemetry-persistence",
+            "error-handling-observability",
+            "scheduler-reach"
+          ],
+          "dash_ok": true
+        }
+      },
+      "conditional": [
+        {
+          "column": "topic",
+          "when": {
+            "column": "verdict",
+            "equals": [
+              "overlapping"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:888"
+        }
+      ],
+      "notes": [
+        "`Note` is a value_pattern rather than a closed vocabulary because the three notes were relocated from the repository root into `research/` by an operator (map-09 §2.4 records the byte-identity across the move). A closed vocabulary of the three bare filenames would fail a correct triage table that cites the current path.",
+        "The `Topic` list is design.md §5.2's fixed ten (lines 1077-1079)."
+      ]
+    },
+    {
+      "id": "root-note-determination",
+      "name": "Root-notes determination table",
+      "design_ref": "design.md §4.12",
+      "requirements": [
+        "FR-24",
+        "FR-24.1",
+        "FR-24.2"
+      ],
+      "artifact": "map-09",
+      "section": "2.2",
+      "match": [
+        "claim key",
+        "note line",
+        "determination"
+      ],
+      "columns": [
+        "claim key",
+        "note line",
+        "claim",
+        "determination",
+        "map anchor",
+        "map ref",
+        "target",
+        "finding"
+      ],
+      "columns_mode": "exact",
+      "min_tables": 1,
+      "max_tables": 1,
+      "non_blank": [
+        "claim key",
+        "note line",
+        "claim",
+        "determination",
+        "map anchor",
+        "map ref",
+        "target",
+        "finding"
+      ],
+      "dash_ok": [
+        "target",
+        "finding"
+      ],
+      "value_pattern": {
+        "claim key": "^(DF|ER|FS)-[0-9]{2}$"
+      },
+      "closed": {
+        "determination": {
+          "values": [
+            "agrees",
+            "extends",
+            "contradicts"
+          ]
+        },
+        "target": {
+          "values": [
+            "PINNED",
+            "SF@HEAD",
+            "BOTH",
+            "SQUID-SIDE"
+          ],
+          "dash_ok": true
+        }
+      },
+      "conditional": [
+        {
+          "column": "finding",
+          "when": {
+            "column": "determination",
+            "equals": [
+              "contradicts"
+            ]
+          },
+          "otherwise": "dash",
+          "design_ref": "design.md:901"
+        }
+      ],
+      "unique": [
+        "claim key"
+      ]
+    }
+  ]
+}
