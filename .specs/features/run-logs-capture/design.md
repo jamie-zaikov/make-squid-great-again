@@ -740,13 +740,34 @@ difference.
   extra to write.
 - **Elapsed time → neither continuous nor discrete. It becomes a mandatory *envelope* field.** This
   **widens O2's classification scheme by a third category**, which is why it is recorded as an amendment
-  rather than as a sorting of two more fields into the existing two. `MCU_CMD_time_elapsed`
-  (`fv2/.../controller.py:272`) is the MCU's own monotonic timebase: it changes on every frame, so "on
-  transition" is meaningless for it, and it measures nothing about the fluid path, so treating it as a
-  payload measurement misdescribes it. Its value is that a reader can detect dropped or reordered frames
-  and reconcile MCU time against host time. It is therefore the MCU-side counterpart to the host
-  timestamp of FR-2.3, and it is carried as `mcu_elapsed_s` in the envelope of **every** record —
-  non-null on every `telemetry` record, explicit `null` elsewhere (§3).
+  rather than as a sorting of two more fields into the existing two.
+
+  > **Corrected rationale (2026-08-04).** An earlier revision of this section justified the envelope
+  > placement by asserting that `MCU_CMD_time_elapsed` "is the MCU's own monotonic timebase: it changes
+  > on every frame". **That premise is false and is withdrawn in full.**
+  > `fv2/software/fluidics/control/controller.py:233` documents byte 27 as *"elapsed time since the start
+  > of the last internal program (in seconds)"*, and `:272` reads it as `msg[27]` — a **single byte**:
+  > 1-second resolution, range 0-255, **reset at each internal program start**. At the ~16.7 Hz frame
+  > rate it therefore changes roughly once per **17** frames, wraps after 256 s, and is **not monotonic
+  > across programs**. The conclusion below is unchanged; only the reasoning that reached it was wrong.
+
+  The correct grounds for the envelope placement are:
+
+  1. **It rides along for free.** Continuous records are already emitted at full rate (FR-9.1), so
+     carrying one additional byte inside records that exist anyway costs nothing.
+  2. **Discrete classification would be actively worse.** Treating it as on-transition would emit its own
+     transition record roughly once per second, for a value already present in records being written at
+     ~16.7 Hz — strictly more volume for strictly no more information.
+  3. **Its reset is a program-boundary marker.** Because it zeroes at each internal program start, the
+     transition to a lower value identifies a new MCU program beginning. That is a correlation signal,
+     which is what an envelope is for, rather than a fluid-path measurement.
+  4. **It measures nothing about the fluid path**, so carrying it as a payload measurement alongside
+     pressures and flow rates would misdescribe it.
+
+  It is carried as `mcu_elapsed_s` in the envelope of **every** record — non-null on every `telemetry`
+  record, explicit `null` elsewhere (§3). Readers must **not** treat it as a monotonic clock: it is
+  bounded, low-resolution, and resets. It supports program-boundary detection and coarse MCU-vs-host
+  reconciliation, not frame-level ordering.
 
 A test asserts the invariant: **no `kind="telemetry"` record may carry `mcu_elapsed_s: null`.**
 

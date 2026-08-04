@@ -263,11 +263,20 @@ those diagnostics target `sys.stdout`, which carries no handler, and nothing red
 
 ### FR-9: Fluidics MCU telemetry capture
 
-#### FR-9.1: Continuous fields at full rate
-While the fluidics controller is streaming status frames, the system shall record the continuous fields —
-the four pressures, the two flow rates, and the integrated volume — at the full frame rate of one 30-byte
-frame per 60 ms (~16.7 Hz) (O2; recon: map-06 §2.1 key `mcu-status-frame-overwritten`, the dict rebuilt
-wholesale per call at `fv2/…/controller.py:326-339`, `FLA-F-021`).
+#### FR-9.1: Continuous fields at every frame the host observes
+**AMENDED 2026-08-04.** The original wording required recording the continuous fields "at the full frame
+rate of one 30-byte frame per 60 ms (~16.7 Hz)". **That is unachievable without violating FR-9.4**, which
+forbids added device interaction. It is amended to state what is actually attainable; the two resulting
+coverage gaps are recorded in **L-5**.
+
+Whenever the host reads an MCU status frame, the system shall record the continuous fields carried by that
+frame — the four pressures, the two flow rates, the integrated volume, and pump power (Q-1) — bounded above
+by the MCU's emission rate of one 30-byte frame per 60 ms (~16.7 Hz), for the duration of each fluidics
+command. The system shall introduce **no** poller, thread, or timer of its own in order to raise that rate
+(FR-9.4).
+
+(O2 as amended; recon: map-06 §2.1 key `mcu-status-frame-overwritten`, the dict rebuilt wholesale per call
+at `fv2/…/controller.py:326-339`, `FLA-F-021`.)
 
 #### FR-9.2: Discrete fields on transition only
 The system shall record the discrete fields — the five valve positions, the bubble sensors, and the
@@ -637,6 +646,33 @@ retained. Accepted under O2 because transitions are what reconstruction needs.
 channel comes into existence and FR-8/FR-9 capture nothing (recon: map-06 §1.1). Expected, not a defect of
 the sink.
 
+### L-5: Telemetry coverage has two gaps, and neither is closable without violating FR-9.4
+**Added 2026-08-04 alongside the FR-9.1 amendment.** Telemetry capture is a wrapper around the host's
+existing reads, so it can only ever see what the host itself observes. Two distinct gaps follow, and a
+reader must account for **both** before drawing conclusions from a telemetry series.
+
+**Gap 1 — nothing is captured between commands.** `get_mcu_status()`
+(`fv2/software/fluidics/control/controller.py:206-213`) is reached from exactly one production site: the
+busy loop in `wait_for_completion()` (`:192-198`), itself reached only from `selector_valve.py:54,58,64`
+and `disc_pump.py:14,18,22`. The host therefore polls **only while a command is in flight**. Between
+commands nothing reads the serial port, so no frame is captured — however long that interval lasts.
+
+**Gap 2 — frames are lost even during a command.** `get_mcu_status()` reads via
+`read_received_packet_nowait(discard_buffer=True)`. The buffer is drained and only the most recent packet
+survives each poll, so frames emitted between two consecutive polls are discarded by the existing code
+before any capture wrapper can observe them. Within a command window the effective sample rate is
+therefore the host's poll rate, **not** the MCU's 16.7 Hz emission rate.
+
+**Consequence for readers.** A telemetry series from `run_logs/` is a record of *what the host observed*,
+not of what the instrument emitted. Absence of a frame is not evidence of absence of an event. Do not
+compute rates, integrals, or durations from inter-record intervals without accounting for both gaps.
+
+**Why not closed.** Closing either gap requires an independent poller, which FR-9.4 forbids: it would add
+device interaction purely to satisfy a capture target, inverting the cross-cutting rule that observation
+must not change instrument behaviour. It would also contend with the existing consumer over the same
+discarding read path, so it could degrade the very command completion detection it interleaves with.
+Closing it properly belongs to a fluidics change, not a logging one.
+
 ---
 
 ## Out of Scope
@@ -682,13 +718,23 @@ following may be implemented here; adding one is a scope violation.
 
 ## Open Questions
 
-- **Q-1: Classification of `pump power` and `elapsed time` in the MCU status frame.** O2 enumerates the
-  frame as four pressures, two flow rates, bubble sensors, five valve positions, a solenoid word, pump
-  power and integrated volume, but classifies only pressures/flow rates/integrated volume as continuous
-  and valve positions/bubble sensors/solenoid word as discrete. **Pump power and elapsed time are
-  unclassified.** Proposed default pending confirmation: treat pump power as continuous (FR-9.1) and
-  elapsed time as an envelope field rather than a payload field. Not resolved here, because inventing a
-  classification would widen O2.
+- **Q-1: Classification of `pump power` and `elapsed time` in the MCU status frame. — RESOLVED
+  2026-08-04 at the requirements gate.** O2 classified pressures/flow rates/integrated volume as
+  continuous and valve positions/bubble sensors/solenoid word as discrete, leaving pump power and elapsed
+  time unclassified. Decided:
+  - **Pump power → continuous, full rate (FR-9.1).** It is an analog actuator level and the physical
+    driver of the integrated volume O2 already treats as continuous; recording the effect at full rate
+    while sampling its cause on transition would be incoherent. It is decoded from the same frame, so it
+    costs nothing extra.
+  - **Elapsed time → a mandatory envelope field**, widening O2's scheme by a third category. Note the
+    grounds, because an earlier justification was withdrawn as factually wrong: byte 27 is documented at
+    `fv2/software/fluidics/control/controller.py:233` as *"elapsed time since the start of the last
+    internal program (in seconds)"* and read at `:272` as a **single byte** — 1 s resolution, 0-255,
+    reset per internal program. It therefore changes about once per 17 frames, wraps after 256 s, and is
+    **not monotonic**. It belongs in the envelope because continuous records already carry it for free,
+    because treating it as discrete would emit ~1 transition record per second for a value already
+    present in records being written anyway, and because its **reset marks a program boundary** — a
+    correlation signal, not a fluid-path measurement. Readers must not treat it as a monotonic clock.
 - **Q-2: Drop policy on a full queue.** FR-4.2 requires that records be dropped and counted, but does not
   say whether the oldest or the newest is discarded. Left to design unless the user has a preference;
   either satisfies NFR-2.
