@@ -4,7 +4,7 @@
 
 ## Overview
 
-**17 top-level tasks, 136 sub-tasks.** They implement the 16 design components C-1 … C-16 against the
+**17 top-level tasks, 137 sub-tasks.** They implement the 16 design components C-1 … C-16 against the
 14 FRs (67 sub-requirements) and 13 NFRs of `requirements.md`.
 
 Shape of the work:
@@ -768,15 +768,19 @@ FR-9.6, NFR-4, NFR-5, NFR-7, NFR-8, NFR-11
 controller's `get_mcu_status` / `send_command`, continuous/discrete classification, the Q-1 envelope field,
 and command-status capture. Plus the always-on in-tree double that makes the whole path testable in CI.
 
-> **⚠ FR-9.1's wording is PENDING AMENDMENT. This task does not settle it, and must not be read as
-> having settled it.** FR-9.1 asks for the continuous fields "at the full frame rate of one 30-byte frame
-> per 60 ms (~16.7 Hz)". The host only reads MCU frames while a command is in flight — the
-> `wait_for_completion()` busy loop at `fv2/software/fluidics/control/controller.py:192-198` — so a
-> capture wrapper observes ~16.7 Hz **during commands** and **zero during idle**. Closing that gap needs an
-> independent poller, and **FR-9.4 forbids one** (a poller changes the status-poll rate, which is a change
-> to device interaction). Implement exactly what the design specifies: **capture at the bridge, bounded by
-> the host poll rate. Add no poller, no thread, no timer.** Flag the residual conflict to the orchestrator
-> rather than resolving it in code.
+> **FR-9.1 IS SETTLED — implement the amended wording.** FR-9.1 no longer asks for the MCU's full
+> 16.7 Hz frame rate. As amended it requires the continuous fields to be recorded **whenever the host reads
+> an MCU status frame**, bounded above by the MCU's emission rate of one 30-byte frame per 60 ms, for the
+> duration of each fluidics command — and it forbids raising that rate with a poller of our own. Two
+> coverage gaps follow and are **accepted**: nothing is captured **between** commands (the host reads the
+> port only inside `wait_for_completion()`, `fv2/software/fluidics/control/controller.py:192-198`), and
+> frames are lost **within** a command, because `read_received_packet_nowait(discard_buffer=True)` drains
+> the buffer and keeps only the latest packet beneath the wrapped call. Both are recorded as **L-4 in
+> `requirements.md`** — that document's *telemetry-coverage* limitation, **not** `design.md`'s L-4, which is
+> a different item about provisional budgets; do not conflate the two. **`design.md` §7.5** carries the
+> implementation and the full rationale. **Add no poller, no thread, no timer.** That instruction is now the
+> load-bearing constraint: §7.5's entire account of the two gaps holds only for as long as FR-9.4 does.
+> Sub-task 14.12 makes it machine-checkable.
 
 > **S-3.** No file under `software/fluidics_v2/` may be opened, edited, or depended upon at runtime.
 
@@ -803,7 +807,7 @@ and command-status capture. Plus the always-on in-tree double that makes the who
   `cmd_uid`, and emit one `event` naming the command (FR-3.3).
 - [ ] 14.6. Classification per frame, per §7.3 and the §12 amendment. **Continuous** — `pressures` (4),
   `flowrates` (2), `vol_ul`, and `measurement_pump_power` — one `telemetry` record per frame
-  (FR-9.1, subject to the pending-amendment note above). **Discrete** — `selector_valves_pos` (5),
+  (FR-9.1 as amended — see the note above). **Discrete** — `selector_valves_pos` (5),
   `bubble_sensor_states`, `solenoid_valves` — one baseline record of all discrete fields at capture start,
   then a record only when a value differs from the last recorded value, listing the changed keys in
   `payload["changed"]` (FR-9.2, L-2). **Envelope** — `MCU_CMD_time_elapsed` → `mcu_elapsed_s` on every
@@ -838,11 +842,25 @@ and command-status capture. Plus the always-on in-tree double that makes the who
   once per wrapper invocation, with no added sleep, lock, or extra device call (FR-9.4); a controller
   missing all three attributes is skipped with one `DEBUG` line and no raise; detach restores the
   originals; and `run_logs_capture_fluidics_telemetry=false` installs nothing (FR-9.6).
+- [ ] 14.12. **Tier 1 — the FR-9.4 no-poller enforcement test (S-4, always runs).** In the same
+  `software/tests/squid/run_logs/test_fluidics_tap.py`, driven by the Tier-1 `FakeFluidController` of 14.9,
+  assert per design §11 that installing the tap and driving a full command adds no concurrency and no
+  device interaction of our own: (a) `threading.enumerate()` is **unchanged across install, capture, and
+  teardown** (compare the thread set, not just its length); (b) **no `threading.Timer` is constructed** —
+  patch `threading.Timer` with a double that fails the test if it is called at all; and (c) **the
+  controller is called exactly as often with the tap installed as without it** — run the identical command
+  sequence against a bare `FakeFluidController`, count `get_mcu_status` and `send_command` invocations on
+  each, and assert the two counts are equal. Arm (c) is **not** redundant with (a): it is what catches a
+  pass-through regression — an extra, duplicated, or swallowed device call — that a thread count cannot
+  see. This test belongs in **Tier 1 and must never be moved into the submodule-gated Tier-2 file of
+  14.10**: `main.yml` runs no submodule init, so a Tier-2 skip is indistinguishable from a pass, and this
+  assertion is the guard on design §7.5, whose whole account of the two coverage gaps holds only for as
+  long as FR-9.4 does (FR-9.4; design §7.5, §11).
 
-**Requirements:** FR-9.1 (see pending-amendment note), FR-9.2, FR-9.3, FR-9.4, FR-9.5, FR-9.6, FR-3.3,
+**Requirements:** FR-9.1, FR-9.2, FR-9.3, FR-9.4, FR-9.5, FR-9.6, FR-3.3,
 FR-8.6, NFR-4, NFR-5, NFR-7, NFR-10
-**Design Reference:** C-9 (`squid/run_logs/fluidics_tap.py`); §7.1, §7.3, §11 (two-tier testing), §12
-(Q-1 amendment), DD-7
+**Design Reference:** C-9 (`squid/run_logs/fluidics_tap.py`); §7.1, §7.3, §7.5 (FR-9.1 as amended, the two
+coverage gaps, no poller), §11 (two-tier testing), §12 (Q-1 amendment), DD-7
 **Files:** `software/squid/run_logs/fluidics_tap.py`, `software/tests/squid/run_logs/fakes.py`,
 `software/tests/squid/run_logs/test_fluidics_tap.py`,
 `software/tests/squid/run_logs/test_fluidics_tap_contract.py`
@@ -1081,10 +1099,10 @@ requirement.
 | FR-8.4 | Task 13 |
 | FR-8.5 | Task 13 |
 | FR-8.6 | Task 8, Task 13, Task 14 |
-| FR-9.1 | Task 14 *(pending amendment — see the note on Task 14)* |
+| FR-9.1 | Task 14 (14.6 classification, 14.11 per-frame assertion) |
 | FR-9.2 | Task 14 |
 | FR-9.3 | Task 14 |
-| FR-9.4 | Task 14 |
+| FR-9.4 | Task 14 (14.7 pass-through wrapper, 14.11 call-through assertions, 14.12 no-poller enforcement) |
 | FR-9.5 | Task 14 |
 | FR-9.6 | Task 1, Task 10, Task 13, Task 14 |
 | FR-10.1 | Task 12 |
@@ -1143,17 +1161,24 @@ requirement.
 - **No orphan requirements.** All 67 FR sub-requirements and all 13 NFRs (with their sub-clauses) map to at
   least one task.
 - **No orphan tasks.** Every task cites at least one requirement and names at least one design component.
-- **FR-9.1 is covered but its wording is unresolved.** Task 14 implements the design's actual
-  specification — capture at the bridge, bounded by the host poll rate. The design records that FR-9.1's
-  "full frame rate" cannot be met without violating FR-9.4, because the host reads MCU frames only during
-  a command (`fv2/.../controller.py:192-198`) and closing the idle gap would require a poller FR-9.4
-  forbids. **This task list does not resolve that conflict.** FR-9.1 needs a requirements amendment; the
-  task carries a visible note so it is not read as settled.
+- **FR-9.1 is covered and its wording is settled.** FR-9.1 was amended to require capture **whenever the
+  host reads an MCU status frame**, bounded above by the MCU's one-frame-per-60 ms emission rate, for the
+  duration of each fluidics command, with **no poller, thread, or timer** added. Task 14 implements exactly
+  that, which is also what the design always specified. The two resulting coverage gaps — nothing captured
+  between commands, and frames lost *within* a command because
+  `read_received_packet_nowait(discard_buffer=True)` drains the buffer and keeps only the latest packet —
+  are recorded as **L-4 in `requirements.md`** (that document's telemetry-coverage limitation, which is
+  **not** `design.md`'s L-4 about provisional budgets), and are implemented and explained in
+  **`design.md` §7.5**. Sub-task 14.12 makes the no-poller constraint machine-checkable in Tier 1, because
+  §7.5's account of the gaps holds only for as long as FR-9.4 does.
 - **Two known defects are deliberately NOT tasks.** (a) The `set_stdout_log_level` `FileHandler`-only skip
   is handled **additively** by Task 2's level-lock marker (C-10), not by rewriting the existing function.
   (b) The `threading.excepthook` signature defect at `squid/logging.py:129-138` (DD-10) is **out of
   scope**: the design chains around it per NFR-7/NFR-8, Task 7 installs its own wrapper, and Tasks 2 and 7
   each carry a guard test asserting the hub is unmodified. See S-2.
 - **Assumptions A1–A5 and limitations L-1 – L-4** are inherited from `requirements.md` and `design.md` and
-  are not separately tasked. A4/L-4 surface as Task 1's `Budgets` defaults and Task 17's budget group;
-  L-1, L-2 and L-3 are accepted limitations requiring no code.
+  are not separately tasked. Note the two documents each carry a **different L-4**: `requirements.md`'s L-4
+  records the two telemetry coverage gaps, while `design.md`'s L-4 records the provisional A4 budgets. It is
+  **`design.md`'s L-4** that surfaces as Task 1's `Budgets` defaults and Task 17's budget group;
+  `requirements.md`'s L-4 requires no code and is enforced by 14.12 instead. L-1, L-2 and L-3 are accepted
+  limitations requiring no code.
