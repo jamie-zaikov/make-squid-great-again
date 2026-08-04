@@ -30,7 +30,8 @@ and `joystick` on **Teensy LC** (`pio run -e teensyLC`). Unit tests run on the `
   `control/toupcam.py`, `control/toupcam_exceptions.py`, `control/ndviewer_light/`. Do not reformat these; do not adopt
   their style in Arc code.
 - **Logging**: always `log = squid.logging.get_logger(__name__)` at module level. `print()` in application code is a
-  defect (239 remain in `control/` — do not add more, and remove them opportunistically). The logger provides
+  defect (238 remain in `control/` excluding the vendored SDKs; 294 counting them — do not add more, and remove them
+  opportunistically). The logger provides
   millisecond timestamps and native thread IDs; per Arc principle 2, prefer a structured log line over a comment.
 - **Config access**: do not add `from control._def import *`. Import named symbols, or better, take configuration as an
   explicit constructor argument. New code must not read instrument *state* from `_def`.
@@ -80,8 +81,10 @@ Vendored/optional hardware SDKs (FLIR Spinnaker, Hamamatsu DCAM, ToupTek, Tucsen
 separately; see `software/README.md`. They are **not** available in CI, so code touching them must degrade to
 simulation.
 
-**Submodules.** Both were uninitialized in this fork's working tree. `software/control/ndviewer_light`
-(Cephla-Lab/ndviewer_light) remains a submodule; initialize with `git submodule update --init --recursive`.
+**Submodules.** Both were uninitialized when this fork was first inspected — a fresh clone still gets nothing until you
+run `git submodule update --init --recursive`. `software/fluidics_v2` has since been initialized in the local working
+tree (checked out at `79c29140`, tag `firmware-v0.1~23`) so it could be inspected; `software/control/ndviewer_light`
+(Cephla-Lab/ndviewer_light) remains uninitialized and stays a submodule.
 `software/fluidics_v2` is **still a submodule as of this writing** — the decision to plain-vendor it in-tree (single
 commit, no upstream history) is made, but lands with the first feature. See below.
 

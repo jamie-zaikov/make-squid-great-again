@@ -26,6 +26,8 @@ software/control/Xeryon_settings.txt
 # a gitignored dotenv file and load them via python-dotenv rather than pasting
 # them anywhere readable; that instruction assumed this rule already existed
 # here, and it did not. Templates (.example) stay tracked.
-.env
-.env.*
+# One glob rather than an enumeration: `.env`, `.env.local`, `.env.production`,
+# `.envrc` (direnv, typically full of `export TOKEN=...`) and `.env_local` (no
+# dot separator) are all covered. Templates stay tracked.
+.env*
 !.env.example

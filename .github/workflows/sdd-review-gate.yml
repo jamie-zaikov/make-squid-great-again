@@ -24,7 +24,13 @@ on:
     #     the final commit, so the last `synchronize` evaluated labels before the
     #     label existed. Re-running does not help — GitHub replays the ORIGINAL
     #     event payload, so the stale label set is read again.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # `edited` is included because it fires on a BASE-BRANCH RETARGET. Without
+    # it, a PR retargeted onto `master` from some other base matches the
+    # `branches:` filter but triggers no listed activity type, so NO
+    # `sdd-review-gate` check run is ever created for that head SHA. A required
+    # check that never reports stays pending forever — fail-closed (it blocks
+    # rather than lets through), but a stuck state with no obvious cause.
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
     branches: [ master ]          # PR events targeting the protected branch
   # Deliberately NO `push` trigger, diverging from the sibling sdd-* gates.
   # This job is named `sdd-review-gate` (below) so branch protection can pin it
@@ -45,9 +51,13 @@ jobs:
     # required check by its documented `sdd-` name.
     name: sdd-review-gate
     runs-on: ubuntu-latest
-    # No-op on push-to-feature-branch events: there is no PR label context yet.
-    # The gate only enforces on pull_request events targeting `master`.
-    if: ${{ github.event_name == 'pull_request' }}
+    # Deliberately NO job-level `if:`. The only trigger is `pull_request`, so a
+    # guard on `github.event_name` would now be permanently true and dead — and
+    # worse, it would contradict the rule stated above: a job-level `if` on a job
+    # whose name is a required check emits a SKIPPED check run bearing that name,
+    # which branch protection accepts. Keeping the dead guard would silently
+    # re-arm that always-passing twin the moment anyone re-added a `push`
+    # trigger. The job must always run and always emit a real verdict.
     steps:
       - name: Enforce review labels
         # Labels are read directly from the event payload file — no ${{ ... }}

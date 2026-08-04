@@ -56,7 +56,8 @@ the instrument's physical safety win**, ahead of both automation convenience and
    `squid/acquisition_state.py` and `acquisition_watchdog`, extended rather than replaced.
 
 2. **Observability is a product feature, not debug scaffolding.** Structured logging via `squid/logging.py` is the only
-   channel; `print()` is a defect (239 remain in `control/`). The standard to meet: a failed overnight run must be
+   channel; `print()` is a defect (238 remain in `control/`, excluding vendored SDKs). The standard to meet: a failed
+   overnight run must be
    diagnosable from its logs and run record alone, with no operator recollection and no live reproduction.
 
 3. **State has exactly one owner, and configuration is not state.** New code does not read or mutate instrument state
